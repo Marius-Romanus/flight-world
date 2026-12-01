@@ -7,10 +7,18 @@
 // Coordenadas respecto al origen del modelo 3D (x adelante, y arriba, z derecha), las mismas que usa
 // el GLB.
 
-import type { Vector3 } from 'three'
+import { Vector3 } from 'three'
 import type { EngineSpec } from './engines.ts'
 import type { FloatSpec, HullElement } from './hydro.ts'
 import type { WreckZones } from './wreck/parts.ts'
+
+/**
+ * Convenio de todos los modelos 3D del simulador, sean de la familia que sean: el origen del GLB se
+ * coloca de modo que el centro de gravedad de referencia del aparato caiga en este punto. Así la vista,
+ * la cabina, los restos de un accidente y la red no necesitan saber de qué aparato se trata para pasar
+ * de coordenadas del modelo a coordenadas del cuerpo (origen en el CG).
+ */
+export const MODEL_CG = new Vector3(0.08, 0.1, 0)
 
 /** masa del piloto y del pasajero, equipados (kg) */
 export const PILOT_MASS = 85
@@ -28,8 +36,18 @@ export interface AirframeBase {
   cg: Vector3
   /** buje del rotor, en los aparatos que lo tienen */
   hub?: Vector3
-  prop: Vector3
-  propRadius: number
+  /**
+   * Lo que la vista y los menús leen del rotor de un aparato que lo tiene (la ficha del autogiro lo
+   * da entero: families/gyro/sim/airframes.ts): radio y palas; inclinación de la cabeza con la palanca
+   * en el centro (°); palanca colgante de la cabeza (Cierva) y rotor de paso cíclico sin batimiento.
+   */
+  rotor?: { radius: number; blades: number }
+  head?: { base: number }
+  hangingStick?: boolean
+  featheringRotor?: boolean
+  /** hélice (centro y radio), en los aparatos que la tienen: un planeador puro no lleva */
+  prop?: Vector3
+  propRadius?: number
   /** palas de la hélice (3) y sentido de giro visto desde atrás (1 horario, −1 antihorario) */
   propBlades?: number
   propSpin?: 1 | -1
@@ -62,7 +80,14 @@ export interface AirframeBase {
   fuelMass: number
   /** masa máxima al despegue (kg) */
   mtow: number
-  engine: EngineSpec
+  /** motor, en los aparatos que lo tienen */
+  engine?: EngineSpec
+  /** sin freno de aparcamiento (un planeador: el de la rueda va al final de la palanca de aerofrenos) */
+  noParkBrake?: boolean
+  /** sin luces exteriores (un planeador de escuela no las lleva): si falta, las del modelo o las de siempre */
+  noLights?: boolean
+  /** envergadura (m) de los aparatos de ala fija: con mucha, el viento se mira también en las puntas (térmicas) */
+  span?: number
   /** puntos de la célula que no deben tocar el suelo */
   crashPoints: CrashPoint[]
   /** zonas del modelo 3D para el despiece de los accidentes (si no, las del genérico) */

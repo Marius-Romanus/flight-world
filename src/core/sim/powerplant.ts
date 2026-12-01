@@ -276,7 +276,8 @@ export class Powerplant {
   }
 
   step(dt: number, ac: FlightModel, env: Environment): void {
-    if (!this.enabled) return
+    const eng = ac.af.engine
+    if (!this.enabled || !eng) return
     const ef = this.ef
     const running = ac.engineOn
     // (posado: en tierra o en el agua, aunque los flotadores aún planeen)
@@ -284,7 +285,7 @@ export class Powerplant {
 
     // ---------------- combustible ----------------
     if (running && !this.spec.none) {
-      this.flowLph = fuelFlowLph(ac.af.engine, ef, ac.enginePower, ac.engineRpm)
+      this.flowLph = fuelFlowLph(eng, ef, ac.enginePower, ac.engineRpm)
       const dl = (this.flowLph * dt) / 3600
       this.fuelKg = Math.max(0, this.fuelKg - dl * this.spec.density)
       this.burnedL += dl
@@ -293,7 +294,7 @@ export class Powerplant {
       this.reserveWarned = true
       // (litros con un decimal por debajo de 10; minutos a crucero, al menos 1)
       const l = this.usable < 10 ? Math.round(this.usable * 10) / 10 : Math.round(this.usable)
-      this.events.push({ key: 'pp.reserve', vars: { l, min: Math.max(1, Math.round((this.usable / cruiseFlowLph(ac.af.engine)) * 60)) } })
+      this.events.push({ key: 'pp.reserve', vars: { l, min: Math.max(1, Math.round((this.usable / cruiseFlowLph(eng)) * 60)) } })
     }
 
     // ---------------- cuándo llegan los fallos ----------------
@@ -324,7 +325,7 @@ export class Powerplant {
     let roughness = 0
     // presión de aceite: sana, la normal con el motor en marcha (algo menos al ralentí)
     if (ef.oilPressure) {
-      const rpmK = Math.min(1, ac.engineRpm / Math.max(1, ac.af.engine.cruiseRpm))
+      const rpmK = Math.min(1, ac.engineRpm / Math.max(1, eng.cruiseRpm))
       const healthy = running || ac.engineRpm > 300 ? ef.oilNormal * (0.45 + 0.55 * rpmK) : 0
       const target = this.failure === 'oil' ? (running ? 0.35 : 0) : healthy
       this.oilBar += (target - this.oilBar) * Math.min(1, dt / (this.failure === 'oil' ? 12 : 1.5))

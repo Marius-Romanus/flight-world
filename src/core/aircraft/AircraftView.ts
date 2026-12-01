@@ -1,4 +1,4 @@
-// Representación visual del autogiro: carga el GLB hecho en Blender y anima
+// Representación visual de un aparato (autogiro, planeador…): carga el GLB hecho en Blender y anima
 // sus piezas a partir del estado del modelo de vuelo.
 
 import {
@@ -20,8 +20,7 @@ import {
   type Texture,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { CG, GEOM } from '../../families/gyro/sim/autogyro.ts'
-import { GENERIC, type Airframe, type RetractGearSpec } from '../../families/gyro/sim/airframes.ts'
+import { MODEL_CG as CG, type AirframeBase, type RetractGearSpec } from '../sim/airframe.ts'
 import { keepAlpha, LIGHT_LAYER, OVERLAY_LAYER } from '../render/Graphics.ts'
 import { Cockpit } from './Cockpit.ts'
 import { AircraftLights } from './AircraftLights.ts'
@@ -40,11 +39,11 @@ export interface AircraftPose {
   readonly pos: Vector3
   readonly quat: Quaternion
   readonly vel: Vector3
-  /** buje respecto al CG, ejes cuerpo */
-  readonly hubBody: Vector3
-  readonly rotor: { readonly omega: number; readonly rpm: number; readonly normal: Vector3 }
-  readonly headPitch: number
-  readonly headRoll: number
+  /** rotor, en los aparatos que lo tienen: buje respecto al CG (ejes cuerpo), giro y plano, inclinación de la cabeza */
+  readonly hubBody?: Vector3
+  readonly rotor?: { readonly omega: number; readonly rpm: number; readonly normal: Vector3 }
+  readonly headPitch?: number
+  readonly headRoll?: number
   readonly rudder: number
   readonly noseSteer: number
   readonly engineRpm: number
@@ -66,14 +65,17 @@ export interface ViewControls {
   /** compensador −1..1 y freno del rotor (mandos animados de cada aparato, `extras.anim`) */
   trim?: number
   rotorBrake?: boolean
+  /** aerofrenos 0..1 (planeadores) */
+  airbrake?: number
 }
 
 /**
  * Mando animado declarado en el modelo (`extras.anim` del nodo, JSON; blender/controls.py `anim()`):
  * el nodo gira `angle` grados sobre `axis` y/o se desplaza `move` metros cuando su fuente vale 1.
  * Ejes en coordenadas de Blender (+X morro, +Y izquierda, +Z arriba). Fuentes: thr (gas 0..1), brake
- * (freno de ruedas 0..1), pre (prerrotador 0..1), rbrake (freno del rotor 0..1), trim, pitch, roll y
- * yaw (−1..1). `parent`: nodo del que cuelga (una maneta montada en la palanca o en el gas).
+ * (freno de ruedas 0..1), pre (prerrotador 0..1), rbrake (freno del rotor 0..1), airbrake (aerofrenos
+ * 0..1), trim, pitch, roll y yaw (−1..1). `parent`: nodo del que cuelga (una maneta montada en la
+ * palanca o en el gas).
  */
 interface AnimSpec {
   src: string
@@ -200,17 +202,21 @@ export class AircraftView {
   private readonly featherHub = new Vector3()
 
   /** Medidas del aparato que la animación necesita (rotor, hélice, ruedas, palanca). */
-  vis = visualSpec(GENERIC)
+  vis = DEFAULT_VIS
+  /** el aparato no lleva luces exteriores (`af.noLights`) */
+  private noLights = false
+  /** ruedas que declara el modelo (propiedad `wheel_r` = radio, en metros): ruedan con el suelo */
+  private spinWheels: { o: Object3D; rest: Quaternion; r: number; angle: number }[] = []
 
   /**
    * Carga un modelo (o lo cambia por otro: el anterior se descarta). `af`: su ficha de
    * vuelo, de la que salen el tamaño del rotor y de la hélice, las palas, la reductora…
    */
-  async load(url: string, af: Airframe = GENERIC, livery: Livery | null = null): Promise<void> {
+  async load(url: string, af: AirframeBase | null = null, livery: Livery | null = null): Promise<void> {
     const token = ++this.loadToken
     // (ya desde ahora: un setLivery que llegue mientras se descarga el modelo manda sobre este)
     this.livery = livery
-    const vis = visualSpec(af)
+    const vis = af ? visualSpec(af) : DEFAULT_VIS
     let scene: Object3D
     let key = (url.split('/').pop() ?? '').replace(/\.glb$/i, '')
     try {
@@ -222,10 +228,11 @@ export class AircraftView {
     }
     if (token !== this.loadToken) return // mientras tanto se pidió otro aparato
     this.unload()
-    this.gearRetract = af.amphib?.retract ?? 0
-    this.retractSpec = af.retractGear ?? null
-    this.feathering = af.featheringRotor === true
-    this.featherHub.copy(af.hub)
+    this.gearRetract = af?.amphib?.retract ?? 0
+    this.retractSpec = af?.retractGear ?? null
+    this.feathering = af?.featheringRotor === true
+    this.featherHub.copy(af?.hub ?? DEFAULT_HUB)
+    this.noLights = af?.noLights === true
     if (vis.key !== this.vis.key) {
       this.vis = vis
       this.disposeBlurDiscs()
@@ -267,6 +274,7 @@ export class AircraftView {
     this.sprayNozzles = []
     this.extraRudders = []
     this.amphWheels = []
+    this.spinWheels = []
     this.retractParts = []
     this.animNodes = []
     this.animated.clear()
@@ -317,6 +325,10 @@ export class AircraftView {
     for (const o of scene.children) if (/^rudder_\w+$/.test(o.name)) this.extraRudders.push({ o, rest: o.quaternion.clone() })
     for (const o of scene.children)
       if (/^amph_(main|nose)_[LR]$/.test(o.name)) this.amphWheels.push({ o, rest: o.position.clone(), main: o.name.startsWith('amph_main') })
+    for (const o of scene.children) {
+      const r = o.userData?.wheel_r
+      if (typeof r === 'number' && r > 0) this.spinWheels.push({ o, rest: o.quaternion.clone(), r, angle: 0 })
+    }
     // mandos animados que declara el modelo (palancas de gas, manetas de freno y prerrotador…)
     for (const o of [...scene.children]) {
       const raw = o.userData?.anim
@@ -393,7 +405,7 @@ export class AircraftView {
     scene.updateMatrixWorld(true)
     // polvo, barro de las ruedas, hollín del escape… (antes de mover nada: va por la postura de reposo)
     applyAircraftWear(scene, this.modelKey)
-    this.lights.attach(scene, scene)
+    this.lights.attach(scene, scene, this.noLights)
     // la maneta de freno va montada en la palanca de gas
     if (this.parts.throttle && this.parts.throttle_brake && !this.animated.has('throttle_brake')) this.parts.throttle.attach(this.parts.throttle_brake)
     // brazos y piernas que siguen a palanca, gas y pedales
@@ -471,30 +483,36 @@ export class AircraftView {
     this.cgOff.copy(ac.cgOff ?? ZERO)
     const p = this.parts
 
+    // (lo del rotor, solo en los aparatos que lo tienen)
+    const rotor = ac.rotor
+    const headPitch = ac.headPitch ?? 0
+    const headRoll = ac.headRoll ?? 0
     // cabeza del rotor (la de un rotor de paso cíclico no se inclina: lo que cambia es el paso de las palas)
     if (p.rotor_head) {
       if (this.feathering) p.rotor_head.quaternion.identity()
       else {
-        _q.setFromAxisAngle(Z, ac.headPitch)
-        _q2.setFromAxisAngle(X, ac.headRoll)
+        _q.setFromAxisAngle(Z, headPitch)
+        _q2.setFromAxisAngle(X, headRoll)
         p.rotor_head.quaternion.copy(_q).multiply(_q2)
       }
     }
 
     // rotor: plano de puntas real del modelo + giro (sin batimiento, el plano del eje, fijo al pilón)
-    this.rotorAngle = (this.rotorAngle + ac.rotor.omega * dt) % (Math.PI * 2)
-    if (this.feathering) _q.identity()
-    else {
-      const nBody = _v.copy(ac.rotor.normal).applyQuaternion(_q2.copy(ac.quat).invert())
-      _q.setFromUnitVectors(Y, nBody)
-    }
-    _q2.setFromAxisAngle(Y, this.rotorAngle)
-    if (p.rotor) {
-      p.rotor.quaternion.copy(_q)
-      if (this.rotorSpin) this.rotorSpin.quaternion.copy(_q2)
-      if (this.feathering) p.rotor.position.copy(this.featherHub).add(this.cgOff)
-      else p.rotor.position.copy(ac.hubBody).add(CG).add(this.cgOff)
-      this.rotorDisc.update(this.rotorAngle, ac.rotor.omega, dt)
+    if (rotor) {
+      this.rotorAngle = (this.rotorAngle + rotor.omega * dt) % (Math.PI * 2)
+      if (this.feathering) _q.identity()
+      else {
+        const nBody = _v.copy(rotor.normal).applyQuaternion(_q2.copy(ac.quat).invert())
+        _q.setFromUnitVectors(Y, nBody)
+      }
+      _q2.setFromAxisAngle(Y, this.rotorAngle)
+      if (p.rotor) {
+        p.rotor.quaternion.copy(_q)
+        if (this.rotorSpin) this.rotorSpin.quaternion.copy(_q2)
+        if (this.feathering || !ac.hubBody) p.rotor.position.copy(this.featherHub).add(this.cgOff)
+        else p.rotor.position.copy(ac.hubBody).add(CG).add(this.cgOff)
+        this.rotorDisc.update(this.rotorAngle, rotor.omega, dt)
+      }
     }
 
     // hélice
@@ -519,6 +537,11 @@ export class AircraftView {
     if (ac.onGround) this.wheelAngle -= (fwdSpeed / vis.wheelR) * dt
     if (p.wheel_L) p.wheel_L.quaternion.setFromAxisAngle(Z, this.wheelAngle)
     if (p.wheel_R) p.wheel_R.quaternion.setFromAxisAngle(Z, this.wheelAngle)
+    // ruedas que declara el modelo, cada una con su radio
+    for (const w of this.spinWheels) {
+      if (ac.onGround) w.angle -= (fwdSpeed / w.r) * dt
+      w.o.quaternion.copy(w.rest).multiply(_q.setFromAxisAngle(Z, w.angle))
+    }
     // ruedas anfibias: suben dentro del flotador; las principales ruedan
     // tren retráctil: las patas suben en el primer 70 % del recorrido y las compuertas «tardías» se cierran
     // en el último 30 % (al bajarlo, al revés: primero se abren)
@@ -540,8 +563,8 @@ export class AircraftView {
       // la mano va en el sentido de un avión (atrás = disco atrás) pero la palanca entera se
       // inclina al revés que la cabeza (R&M 1859). En el GLB está en su posición neutra, con
       // el origen en la articulación.
-      _q.setFromAxisAngle(Z, -HANGING_PITCH * (ac.headPitch - vis.headBase))
-      _q2.setFromAxisAngle(X, -HANGING_ROLL * ac.headRoll)
+      _q.setFromAxisAngle(Z, -HANGING_PITCH * (headPitch - vis.headBase))
+      _q2.setFromAxisAngle(X, -HANGING_ROLL * headRoll)
       p.stick.quaternion.copy(_q).multiply(_q2)
     } else if (p.stick && !this.animated.has('stick')) {
       _q.setFromAxisAngle(Z, ctl.pitch * 13 * DEG)
@@ -589,6 +612,9 @@ export class AircraftView {
           case 'trim':
             x = ctl.trim ?? 0
             break
+          case 'airbrake':
+            x = Math.min(1, Math.max(0, ctl.airbrake ?? 0))
+            break
         }
         if (part.axis) n.o.quaternion.multiply(_q.setFromAxisAngle(part.axis, part.angle * x))
         if (part.move) n.o.position.addScaledVector(part.move, x)
@@ -610,9 +636,10 @@ export class AircraftView {
     if (p.foot_bar) p.foot_bar.quaternion.setFromAxisAngle(Y, a.yaw * FOOT_BAR_TRAVEL)
     // profundidad (palanca atrás → borde de salida arriba; sube más de lo que baja) y alerones (palanca a la
     // derecha → el derecho sube): nodos de bisagra sobre +Z, el borde de salida hacia −X
-    if (p.elevator) p.elevator.quaternion.setFromAxisAngle(Z, -ctl.pitch * (ctl.pitch > 0 ? 28 : 16) * DEG)
-    if (p.aileron_R) p.aileron_R.quaternion.setFromAxisAngle(Z, -ctl.roll * 18 * DEG)
-    if (p.aileron_L) p.aileron_L.quaternion.setFromAxisAngle(Z, ctl.roll * 18 * DEG)
+    // (los que declaran su propia bisagra con `extras.anim`, por ella: un ala con diedro, una cola en T)
+    if (p.elevator && !has.has('elevator')) p.elevator.quaternion.setFromAxisAngle(Z, -ctl.pitch * (ctl.pitch > 0 ? 28 : 16) * DEG)
+    if (p.aileron_R && !has.has('aileron_R')) p.aileron_R.quaternion.setFromAxisAngle(Z, -ctl.roll * 18 * DEG)
+    if (p.aileron_L && !has.has('aileron_L')) p.aileron_L.quaternion.setFromAxisAngle(Z, ctl.roll * 18 * DEG)
     if (this.rig && p.pilot_front?.visible) this.rig.update()
     // interruptores de luces del panel
     this.cockpit.lightsOn = this.lights.on
@@ -643,19 +670,22 @@ export class AircraftView {
   }
 }
 
-/** Lo que la animación necesita de la ficha de vuelo del aparato. */
-function visualSpec(af: Airframe) {
-  const s = {
-    rotorR: af.rotor.radius,
-    rotorBlades: af.rotor.blades,
-    propR: af.propRadius,
+/** buje del modelo de respaldo (el del tándem abierto genérico) */
+const DEFAULT_HUB = new Vector3(-0.25, 1.7, 0)
+
+/** Lo que la animación necesita de la ficha de vuelo del aparato (sin rotor o sin hélice: las de respaldo, que no se ven). */
+function visualSpec(af: AirframeBase): VisualSpec {
+  const s: VisualSpec = {
+    rotorR: af.rotor?.radius ?? DEFAULT_VIS.rotorR,
+    rotorBlades: af.rotor?.blades ?? DEFAULT_VIS.rotorBlades,
+    propR: af.propRadius ?? DEFAULT_VIS.propR,
     propBlades: af.propBlades ?? 3,
     propSpin: af.propSpin ?? -1,
-    gear: af.engine.gear,
-    tractor: af.prop.x > af.cg.x,
+    gear: af.engine?.gear ?? DEFAULT_VIS.gear,
+    tractor: af.prop ? af.prop.x > af.cg.x : false,
     wheelR: af.wheelRadius ?? 0.19,
     hangingStick: af.hangingStick ?? false,
-    headBase: (af.head.base * Math.PI) / 180,
+    headBase: ((af.head?.base ?? 0) * Math.PI) / 180,
     tailWheel: af.tailWheel !== undefined,
     tailWheelSteer: af.tailWheelSteer ?? 0,
     wreck: af.wreck,
@@ -663,6 +693,41 @@ function visualSpec(af: Airframe) {
   }
   s.key = [s.rotorR, s.rotorBlades, s.propR, s.propBlades].join('|')
   return s
+}
+
+interface VisualSpec {
+  rotorR: number
+  rotorBlades: number
+  propR: number
+  propBlades: number
+  propSpin: number
+  gear: number
+  tractor: boolean
+  wheelR: number
+  hangingStick: boolean
+  headBase: number
+  tailWheel: boolean
+  tailWheelSteer: number
+  wreck: AirframeBase['wreck']
+  key: string
+}
+
+/** las del tándem abierto genérico (rotor de 8,4 m, hélice de 1,72 m, reductora del Rotax 912) */
+const DEFAULT_VIS: VisualSpec = {
+  rotorR: 4.2,
+  rotorBlades: 2,
+  propR: 0.86,
+  propBlades: 3,
+  propSpin: -1,
+  gear: 2.43,
+  tractor: false,
+  wheelR: 0.19,
+  hangingStick: false,
+  headBase: (7.2 * Math.PI) / 180,
+  tailWheel: false,
+  tailWheelSteer: 0,
+  wreck: undefined,
+  key: '4.2|2|0.86|3',
 }
 
 /** Sustituye `node` por pivote (misma pose) → giro → node (pose identidad). */

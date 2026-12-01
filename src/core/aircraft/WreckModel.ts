@@ -12,9 +12,8 @@
 
 import { BufferAttribute, BufferGeometry, Group, Matrix3, Matrix4, Mesh, Object3D, Quaternion, Vector3, type Material } from 'three'
 import type { AircraftView } from './AircraftView.ts'
-import { BLADE_CUTS, BLADE_SIDES, bladeCuts, classifyAirframe, GENERIC_ZONES, PROP_HUB_R, type PartGroup, type WreckZones } from '../sim/wreck/parts.ts'
+import { BLADE_CUTS, BLADE_SIDES, bladeCuts, classifyAirframe, GENERIC_ZONES, PROP_HUB_R, WRECK_GEOM as GEOM, type PartGroup, type WreckZones } from '../sim/wreck/parts.ts'
 import type { PartShapes, WheelShape } from '../sim/wreck/shapes.ts'
-import { GEOM } from '../../families/gyro/sim/autogyro.ts'
 
 interface PieceSrc {
   part: string

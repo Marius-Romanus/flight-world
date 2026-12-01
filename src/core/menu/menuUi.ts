@@ -13,8 +13,7 @@ import './menu.css'
 import pkg from '../../../package.json'
 import { aircraftById, aircraftName, aircraftNote, aircraftThumb, hangar } from '../aircraft/catalog.ts'
 import { liveriesFor, liveryName } from '../aircraft/liveries.ts'
-import { airframeById } from '../../families/gyro/sim/airframes.ts'
-import { FLOAT_KITS } from '../../families/gyro/sim/floatKit.ts'
+import { airframeOf, familyOf } from '../family.ts'
 import { LOCATIONS, locationName, type Location, type Settings } from '../config.ts'
 import { has, locale, t } from '../i18n.ts'
 import { localUtcOffset, sunTimes } from './sun.ts'
@@ -33,6 +32,8 @@ export interface MenuHooks {
   fly(): void
   /** color de catálogo elegido para el aparato del menú (id de aircraft/liveries.ts) */
   setLivery(id: string): void
+  /** el jugador ha tocado una opción propia de la familia del aparato (el lanzamiento de un planeador) */
+  familyOption?(): void
 }
 
 const DEG = Math.PI / 180
@@ -242,7 +243,18 @@ export function refreshMenuUi(): void {
 
 function drawAircraft(s: Settings): void {
   const a = aircraftById(s.aircraft)
-  const af = airframeById(a.id, s.floats)
+  const af = airframeOf(a.id, s.floats)
+  // opciones propias de la familia del aparato (src/core/family.ts, `Family.menu`)
+  const slot = document.getElementById('familySlot')
+  if (slot) {
+    const fam = familyOf(a.id)
+    if (fam.menu) fam.menu(slot, s, () => hooks.familyOption?.())
+    else if (slot.dataset.html) {
+      slot.dataset.html = ''
+      slot.innerHTML = ''
+    }
+    slot.hidden = !fam.menu
+  }
   drawFloats(s, a.id)
   drawLivery(s, a.id)
   // combustible al salir y fallos de motor de la Escuela (fuelMenu.ts)
@@ -259,13 +271,15 @@ function drawAircraft(s: Settings): void {
   $('acMaker').textContent = has(`ac.${a.id}.maker`) ? t(`ac.${a.id}.maker`) : ''
   $('acName').textContent = aircraftName(a)
   $('passengerNote').textContent = t('menu.passengerD', { kg: af.mtow })
-  const cv = Math.round(af.engine.maxPower / 735.5)
-  const specs: Array<[string, string, string]> = [
-    [t('spec.engine'), af.engine.name, ''],
-    [t('spec.power'), String(cv), t('spec.cv')],
-    [t('spec.rotor'), num(af.rotor.radius * 2, 2), t('spec.rotorUnit', { n: af.rotor.blades })],
-    [t('spec.mass'), `${af.emptyMass} / ${af.mtow}`, 'kg'],
-  ]
+  // (cada aparato enseña lo que tiene: motor y potencia, rotor o envergadura)
+  const specs: Array<[string, string, string]> = []
+  if (af.engine) {
+    const cv = Math.round(af.engine.maxPower / 735.5)
+    specs.push([t('spec.engine'), af.engine.name, ''], [t('spec.power'), String(cv), t('spec.cv')])
+  }
+  if (af.rotor) specs.push([t('spec.rotor'), num(af.rotor.radius * 2, 2), t('spec.rotorUnit', { n: af.rotor.blades })])
+  else if (af.span) specs.push([t('spec.span'), num(af.span, 1), 'm'])
+  specs.push([t('spec.mass'), `${af.emptyMass} / ${af.mtow}`, 'kg'])
   $('acSpecs').innerHTML = specs
     .map(([k, v, u]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}${u ? `<small>${esc(u)}</small>` : ''}</dd></div>`)
     .join('')
@@ -277,8 +291,8 @@ function drawAircraft(s: Settings): void {
  */
 let floatsFor = ''
 function drawFloats(s: Settings, id: string): void {
-  const kit = FLOAT_KITS[id]
-  const builtIn = !kit && Boolean(airframeById(id).floats?.length)
+  const kit = familyOf(id).floatKit?.(id)
+  const builtIn = !kit && Boolean(airframeOf(id).floats?.length)
   const row = $('floatsRow')
   row.hidden = !kit && !builtIn
   const box = $('floats') as HTMLInputElement
@@ -400,7 +414,7 @@ function drawPlan(s: Settings, loc: Location, sun: ReturnType<typeof sunTimes>):
   const extras = [s.buildings && t('plan.buildings'), s.trees && t('plan.trees'), s.power && t('plan.power'), s.catastro && t('plan.catastro')].filter(Boolean)
   const start = isPlace(loc) || s.start === 'air' ? t('plan.inFlight') : t('plan.onRunway')
   const rows: Array<{ tab: MenuTab; k: string; v: string; s?: string; warn?: boolean }> = [
-    { tab: 'aparato', k: t('plan.aircraft'), v: aircraftName(aircraftById(s.aircraft)), s: [t(s.passenger ? 'plan.pax' : 'plan.solo') + (airframeById(s.aircraft, s.floats).floats?.length ? ` · ${t('plan.floats')}` : ''), fuelPlanText(s)].filter(Boolean).join(' · ') },
+    { tab: 'aparato', k: t('plan.aircraft'), v: aircraftName(aircraftById(s.aircraft)), s: [t(s.passenger ? 'plan.pax' : 'plan.solo') + (airframeOf(s.aircraft, s.floats).floats?.length ? ` · ${t('plan.floats')}` : ''), fuelPlanText(s)].filter(Boolean).join(' · ') },
     { tab: 'salida', k: t('plan.departure'), v: locationName(loc), s: start },
     {
       tab: 'meteo',

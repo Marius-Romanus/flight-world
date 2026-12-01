@@ -15,6 +15,11 @@ import { Hydro, waterCrashInfo, waterFlipInfo } from '../../../core/sim/hydro.ts
 import { Powerplant } from '../../../core/sim/powerplant.ts'
 import { engineAir, type EngineAir } from '../../../core/sim/airMass.ts'
 import type { CrashInfo, Environment, FlightModel } from '../../../core/sim/flight.ts'
+import { plate } from '../../../core/sim/aero.ts'
+import { makeContact, stepContacts, type Contact, type ContactKind, type ContactRules } from '../../../core/sim/contacts.ts'
+import type { Controls } from '../../../core/sim/controls.ts'
+import { GENERIC_WRECK, type WreckSpec } from '../../../core/sim/wreck/parts.ts'
+import { glideFor, type GlideData } from './glideData.ts'
 
 // el suelo, el aire y el parte de accidente son comunes a todas las familias: viven en el núcleo y se
 // reexportan para quien ya los tomaba de aquí
@@ -35,43 +40,9 @@ const GEAR_TIME = 6
 /** velocidad (m/s) hacia la quilla de un flotador que rompe sus montantes al tocar suelo o agua */
 const KEEL_BREAK = 4.5
 
-export interface Controls {
-  /** palanca cabeceo −1 (adelante) .. +1 (atrás) */
-  pitch: number
-  /** palanca alabeo −1 (izq) .. +1 (dcha) */
-  roll: number
-  /** pedales −1 (izq) .. +1 (dcha) */
-  yaw: number
-  /** gas 0..1 */
-  throttle: number
-  /** compensador de cabeceo −1..1 (positivo = morro arriba) */
-  trim: number
-  prerotator: boolean
-  rotorBrake: boolean
-  /** freno de ruedas 0..1 */
-  wheelBrake: number
-}
-
-export function defaultControls(): Controls {
-  return { pitch: 0, roll: 0, yaw: 0, throttle: 0, trim: 0, prerotator: false, rotorBrake: false, wheelBrake: 0 }
-}
-
-/** `keel`: quilla de un flotador (en tierra patina; un golpe fuerte rompe los montantes) */
-type ContactKind = 'wheel' | 'nose' | 'tailwheel' | 'skid' | 'crash' | 'keel'
-interface Contact {
-  name: string
-  kind: ContactKind
-  r: Vector3 // respecto al CG
-  /** rueda anfibia: lo que sube al recoger el tren (m); 0: fija */
-  retract: number
-  k: number
-  c: number
-  wasInContact: boolean
-  force: number
-  /** deformación del neumático (m) a lo largo de la rueda y de lado (adherencia) */
-  sf: number
-  sl: number
-}
+// los mandos son comunes a todas las familias (src/core/sim/controls.ts): se reexportan para quien ya los
+// tomaba de aquí
+export { defaultControls, type Controls } from '../../../core/sim/controls.ts'
 
 // Geometría (respecto al origen del modelo 3D). Cada aparato tiene la suya en
 // `airframes.ts`; `GEOM` y `CG` son las del genérico y se mantienen para el
@@ -172,6 +143,14 @@ export class Autogyro implements FlightModel {
   private contacts: Contact[] = []
   /** puntos de contacto (respecto al origen del modelo) de `contacts`, en el mismo orden */
   private contactPts: Vector3[] = []
+  /** cómo apoya este aparato (rueda de cola, patín, frenos) y qué se rompe al tocar */
+  private readonly contactRules: ContactRules = {
+    tailWheelSteer: 0,
+    tailSkid: false,
+    brakeMu: BRAKE_MU,
+    brake: 0,
+    impact: (c, impact, pv) => this.checkImpact(c, impact, pv),
+  }
   private passenger = false
   /** centro de gravedad con la carga actual (origen del modelo): el de la ficha más lo que lo mueven los ocupantes */
   readonly cg = new Vector3(0.08, 0.1, 0)
@@ -216,18 +195,7 @@ export class Autogyro implements FlightModel {
     this.hydro.setAirframe(af)
     // buje del aparato nuevo, con la cabeza en reposo (hasta el primer paso o la colocación)
     this.computeHub(0, 0)
-    const c =(name: string, kind: ContactKind, p: Vector3, k: number, cDamp: number, retract = 0): Contact => ({
-      name,
-      kind,
-      r: p.clone().sub(this.cg),
-      retract,
-      k,
-      c: cDamp,
-      wasInContact: false,
-      force: 0,
-      sf: 0,
-      sl: 0,
-    })
+    const c = (name: string, kind: ContactKind, p: Vector3, k: number, cDamp: number, retract = 0): Contact => makeContact(name, kind, p.clone().sub(this.cg), k, cDamp, retract)
     // rigidez y amortiguación del tren (las cifras son las de un aparato de ~480 kg)
     const kg = af.gearScale ?? 1
     // hidroautogiro: las quillas de los flotadores en vez de ruedas; anfibio: ruedas que se recogen
@@ -351,8 +319,43 @@ export class Autogyro implements FlightModel {
     return this.cmp && this.af.slowedRotor ? this.cmp.warnScale : this.rpmScale
   }
 
+  /** planeo sin motor de este aparato (tabla de glideData.ts) */
+  get glide(): GlideData {
+    return glideFor(this.af)
+  }
+
+  /** arcos del cuentavueltas del rotor: los de siempre, salvo con rotor frenado (va de 100 a 380 rpm) */
+  get rotorArcs(): { green: [number, number]; red: number } | undefined {
+    return this.af.slowedRotor ? { green: [100, 380], red: 400 } : undefined
+  }
+
   /** altura del CG sobre el suelo con el aparato parado (para la altura AGL) */
   private restHeight = 1.15
+
+  /** Rotor y hélice del aparato para el despiece de los accidentes (el resto es el del genérico). */
+  wreckSpec(): WreckSpec {
+    const af = this.af
+    const r = af.rotor
+    // masa de cada pala a partir de la inercia del rotor (pala uniforme: I = N·m·R²/3)
+    const bladeMass = (3 * r.inertia) / (r.blades * r.radius * r.radius)
+    return {
+      rotorR: r.radius,
+      blades: r.blades,
+      bladeMass: r.blades > 2 ? Math.min(60, bladeMass * 0.9) : GENERIC_WRECK.bladeMass,
+      rotorInertia: r.inertia,
+      rotorOmega0: ((af.rpmScale ?? 1) * 352 * 2 * Math.PI) / 60,
+      propBlades: af.propBlades ?? 3,
+      propR: af.propRadius,
+      propCp0: propCoeffs(af).cp0,
+      zones: af.wreck,
+    }
+  }
+
+  /** El origen del mundo se ha movido: el plano del rotor gira con él. */
+  rebase(_m: Matrix4, q: Quaternion): void {
+    this.rotor.normal.applyQuaternion(q)
+    this.rotor.normalRate.applyQuaternion(q)
+  }
 
   /** Cuerpo → mundo para un vector local. */
   toWorld(v: Vector3, out: Vector3): Vector3 {
@@ -732,96 +735,12 @@ export class Autogyro implements FlightModel {
     // tren anfibio: el aire comprimido lo sube o lo baja en ~6 s
     if (this.af.amphib || this.af.retractGear)
       this.gearPos = Math.max(0, Math.min(1, this.gearPos + (this.gearDown ? dt : -dt) / (this.af.retractGear?.time ?? GEAR_TIME)))
-    for (const c of this.contacts) {
-      _r.copy(c.r)
-      // (rueda anfibia a medio recoger: más arriba; recogida del todo, dentro del flotador)
-      if (c.retract > 0) {
-        if (this.gearPos < 0.05) {
-          c.wasInContact = false
-          c.force = 0
-          c.sf = c.sl = 0
-          continue
-        }
-        _r.y += c.retract * (1 - this.gearPos)
-      }
-      const rw = _r.applyQuaternion(q)
-      const px = this.pos.x + rw.x
-      const py = this.pos.y + rw.y
-      const pz = this.pos.z + rw.z
-      // (en el agua se apoya en el fondo, la profundidad por debajo de la superficie)
-      const wd = env.ground.waterDepth ? env.ground.waterDepth(px, pz) : 0
-      const gy = env.ground.heightAt(px, pz, _n) - (wd > 0 ? wd : 0)
-      // penetración a lo largo de la normal
-      const depth = (gy - py) * _n.y
-      if (depth <= 0) {
-        c.wasInContact = false
-        c.force = 0
-        c.sf = c.sl = 0
-        continue
-      }
-      // velocidad del punto (mundo)
-      const pv = _tmpV.copy(this.omega).cross(c.r).applyQuaternion(q).add(this.vel)
-      const vn = pv.dot(_n)
-      if (!c.wasInContact) {
-        const impact = -vn
-        this.hardness = Math.max(this.hardness, impact)
-        this.checkImpact(c, impact, pv)
-        if (this.crash) return
-      }
-      c.wasInContact = true
-      let Fn = c.k * Math.min(depth, 0.4) - c.c * vn
-      if (Fn < 0) Fn = 0
-      c.force = Fn
-      // fricción
-      const fx = _v2.set(0, 0, 0)
-      // patín de cola en vez de rueda (Cierva C.19): el apoyo trasero no rueda, roza en todas direcciones
-      const skidTail = c.kind === 'tailwheel' && this.af.tailSkid === true
-      if ((c.kind === 'wheel' || c.kind === 'nose' || c.kind === 'tailwheel') && !skidTail) {
-        this.onGround = true
-        // la rueda de cola gira al revés que los pedales (para llevar el morro a la derecha
-        // la cola va a la izquierda); si es loca, apenas sujeta de lado
-        const tw = c.kind === 'tailwheel'
-        const twSteer = this.af.tailWheelSteer ?? 0
-        const steer = c.kind === 'nose' ? this.noseSteer : tw ? (-this.noseSteer * twSteer) / 22 : 0
-        const dir = _v3.set(Math.cos(steer), 0, Math.sin(steer)).applyQuaternion(q)
-        dir.addScaledVector(_n, -dir.dot(_n)).normalize()
-        const lat = _v4.crossVectors(_n, dir)
-        const vf = pv.dot(dir)
-        const vl = pv.dot(lat)
-        // rodadura (y freno en las principales) a lo largo de la rueda; agarre de lado
-        // (pista mojada o con nieve: `env.grip` < 1 baja la frenada y el agarre lateral)
-        const wet = env.grip ?? 1
-        const muF = c.kind === 'nose' || tw ? 0.025 : 0.025 + this.tune.brakeMu * wet * Math.max(0, Math.min(1, ctl.wheelBrake))
-        const muL = (tw && twSteer === 0 ? 0.12 : 0.75) * wet
-        const Ff = grip(c.sf, vf, muF * Fn, Fn, dt)
-        c.sf = _grip.s
-        const Fl = grip(c.sl, vl, muL * Fn, Fn, dt)
-        c.sl = _grip.s
-        fx.addScaledVector(dir, Ff).addScaledVector(lat, Fl)
-        this.wheelRolling = Math.max(this.wheelRolling, Math.abs(vf))
-      } else {
-        // patín / estructura: fricción isotrópica
-        const tang = _v3.copy(pv).addScaledVector(_n, -vn)
-        const vt = tang.length()
-        // (quilla de aluminio de un flotador sobre el suelo: patina como un trineo)
-        const mu = c.kind === 'skid' ? 0.45 : c.kind === 'keel' ? 0.4 : 0.6
-        if (skidTail) {
-          // patín de cola: a lo largo resbala (más en mojado o con nieve), de lado se clava como una quilla
-          const along = _skA.set(1, 0, 0).applyQuaternion(q)
-          along.addScaledVector(_n, -along.dot(_n)).normalize()
-          const va = tang.dot(along)
-          const side = _skS.copy(tang).addScaledVector(along, -va)
-          const vs = side.length()
-          fx.addScaledVector(along, -0.35 * (env.grip ?? 1) * Fn * Math.tanh(va / 0.2))
-          if (vs > 1e-4) fx.addScaledVector(side, (-0.6 * Fn * Math.tanh(vs / 0.2)) / vs)
-        } else if (vt > 1e-4) fx.addScaledVector(tang, (-mu * Fn * Math.tanh(vt / 0.2)) / vt)
-        if (c.kind === 'skid' || c.kind === 'keel' || skidTail) this.onGround = true
-      }
-      fx.addScaledVector(_n, Fn)
-      _f.add(fx)
-      _v3.copy(fx).applyMatrix3(_matT)
-      _m.add(_v4.crossVectors(c.r, _v3))
-    }
+    // (ruedas, patines, quillas y puntos de la célula: src/core/sim/contacts.ts)
+    this.contactRules.tailWheelSteer = this.af.tailWheelSteer ?? 0
+    this.contactRules.tailSkid = this.af.tailSkid === true
+    this.contactRules.brakeMu = this.tune.brakeMu
+    this.contactRules.brake = ctl.wheelBrake
+    if (stepContacts(this, this.contacts, env, this.contactRules, _matT, dt, _f, _m)) return
 
     // ---------------- Agua: flotación, resistencia, planeo (sim/hydro.ts) ----------------
     if (env.ground.waterDepth) {
@@ -1020,76 +939,6 @@ export class Autogyro implements FlightModel {
 
 const _pf = { x: 0, n: 0 }
 const _prop = { T: 0, Q: 0 }
-
-// Adherencia de las ruedas (modelo de cerdas): mientras la fuerza no pasa de μ·N, el neumático
-// se queda pegado al suelo y solo se deforma unos milímetros (rigidez y amortiguación
-// proporcionales a la carga); al pasar de μ·N desliza con μ·N. Así el freno y el agarre de
-// lado sujetan de verdad: con un rozamiento que solo depende de la velocidad (el de antes,
-// μ·N·tanh(v/v₀)) no hay rozamiento estático y el aparato parado se arrastraba y giraba poco
-// a poco con el viento, el empuje al ralentí o la reacción del prerrotador, aun frenado.
-const GRIP_K = 60 // 1/m: con μ = 0.75 desliza a 1.25 cm de deformación
-const GRIP_C = 4 // s/m
-const _skA = new Vector3()
-const _skS = new Vector3()
-const _grip = { s: 0 }
-
-/** Fuerza de rozamiento en un eje de la rueda (deja la nueva deformación en `_grip.s`). */
-function grip(s: number, v: number, cap: number, fn: number, dt: number): number {
-  if (fn <= 0) {
-    _grip.s = 0
-    return 0
-  }
-  s += v * dt
-  let f = -GRIP_K * fn * s - GRIP_C * fn * v
-  if (Math.abs(f) > cap) {
-    // desliza: el neumático se queda en la deformación que da justo μ·N
-    f = Math.sign(f) * cap
-    s = -f / (GRIP_K * fn)
-  }
-  _grip.s = s
-  return f
-}
-
-/**
- * Fuerza aerodinámica (por unidad de ½ρS) sobre una superficie plana.
- * ux, un: velocidad de la superficie respecto al aire a lo largo de la cuerda
- * (adelante) y de su normal. Devuelve componentes en esos mismos ejes.
- * Válido para cualquier ángulo: lineal hasta la pérdida y placa plana después
- * (Cn → cd90 con el flujo perpendicular).
- */
-function plate(ux: number, un: number, incidence: number, a: number, cd90: number, out: { x: number; n: number }): void {
-  const v2 = ux * ux + un * un
-  if (v2 < 1e-6) {
-    out.x = 0
-    out.n = 0
-    return
-  }
-  const v = Math.sqrt(v2)
-  let alpha = Math.atan2(-un, ux) + incidence
-  if (alpha > Math.PI) alpha -= 2 * Math.PI
-  else if (alpha < -Math.PI) alpha += 2 * Math.PI
-  const stall = 0.27
-  const abs = Math.abs(alpha)
-  const s = Math.sin(alpha)
-  const clFlat = 1.05 * Math.sin(2 * alpha)
-  const cdFlat = 0.03 + cd90 * s * s
-  let cl: number
-  let cd: number
-  if (abs < stall) {
-    cl = a * alpha
-    cd = 0.015 + 0.09 * cl * cl
-  } else {
-    const w = Math.min(1, (abs - stall) / 0.2)
-    const sm = w * w * (3 - 2 * w)
-    const clLin = a * Math.sign(alpha) * stall
-    const cdLin = 0.015 + 0.09 * clLin * clLin
-    cl = clLin * (1 - sm) + clFlat * sm
-    cd = cdLin * (1 - sm) + cdFlat * sm
-  }
-  // sustentación ⟂ al movimiento (girada +90°), resistencia opuesta a él
-  out.x = v * (-un * cl - ux * cd)
-  out.n = v * (ux * cl - un * cd)
-}
 
 const _tmpM4 = new Matrix4()
 const _tmpV = new Vector3()

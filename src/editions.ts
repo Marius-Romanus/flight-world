@@ -26,7 +26,8 @@ export const EDITIONS: Record<string, Edition> = {
     name: 'Planeador',
     title: { es: 'Planeador · Simulador sobre el mundo real', en: 'Planeador · Glider simulator over the real world' },
     families: ['glider'],
-    ready: false,
+    // (ya tiene un planeador que volar: se puede compilar su versión web; su instalador aún no existe)
+    ready: true,
   },
   ultraligero: {
     id: 'ultraligero',

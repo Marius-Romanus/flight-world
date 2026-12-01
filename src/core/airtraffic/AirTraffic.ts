@@ -11,7 +11,7 @@ import { DistantDetail } from '../aircraft/DistantDetail.ts'
 import { aircraftById, aircraftUrl } from '../aircraft/catalog.ts'
 import { liveryBySeed } from '../aircraft/liveries.ts'
 import type { GroundBeam } from '../render/LandingLightEffect.ts'
-import type { Autogyro } from '../../families/gyro/sim/autogyro.ts'
+import type { FlightModel } from '../sim/flight.ts'
 import type { LocalAir, WindSettings } from '../sim/atmosphere.ts'
 import { AIRFRAMES } from '../../families/gyro/sim/airframes.ts'
 import { lemtRunwayFor } from '../school/site.ts'
@@ -51,7 +51,7 @@ export interface AirTrafficHooks {
 export interface AirTrafficFrame {
   world: World | null
   camera: Camera
-  player: Autogyro
+  player: FlightModel
   /** el jugador está volando (no cargando ni accidentado) */
   flying: boolean
   /** el tiempo corre (ni menú ni repetición) */
@@ -448,7 +448,8 @@ export class AirTraffic {
         P.vel.copy(ac.vel).applyQuaternion(_qi)
         P.onGround = ac.onGround
         P.agl = Math.max(0, ac.agl)
-        P.rotorR = ac.af.rotor.radius
+        // (lo que barre: el rotor o, en uno de ala fija, media envergadura)
+        P.rotorR = ac.af.rotor?.radius ?? (ac.af.span ?? 8) / 2
         sim.setPlayer(P)
       } else sim.setPlayer(null)
       if (f.running) sim.update(dt)
@@ -575,10 +576,10 @@ export class AirTraffic {
   // -------------------------------------------------------------------------
   // Choques con el jugador
   // -------------------------------------------------------------------------
-  private checkCollisions(ac: Autogyro): void {
+  private checkCollisions(ac: FlightModel): void {
     if (ac.crash) return
     let mine: Shape | null = null
-    const myR = ac.af.rotor.radius
+    const myR = ac.af.rotor?.radius ?? (ac.af.span ?? 8) / 2
     for (const site of this.sites) {
       if (!site.sim) continue
       for (const tr of site.sim.aircraft) {

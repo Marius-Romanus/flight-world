@@ -58,7 +58,16 @@ export interface HudData {
   tach?: TachSpec
   /** escala del velocímetro del aparato (si no, 0-200 km/h) */
   asi?: AsiSpec
+  /**
+   * Planeador: el panel no lleva cuentavueltas de rotor ni de motor, y sí un variómetro de energía
+   * total (m/s), la palanca de aerofrenos (0 dentro … 1 fuera) y el estado del cable.
+   */
+  glider?: { vario: number; airbrake: number; cable: 'none' | 'hooked' | 'pull' }
 }
+
+export type GaugeKind = 'asi' | 'alt' | 'vsi' | 'rotor' | 'engine' | 'hdg' | 'vario'
+const GYRO_GAUGES: GaugeKind[] = ['asi', 'alt', 'rotor', 'engine', 'vsi', 'hdg']
+const GLIDER_GAUGES: GaugeKind[] = ['asi', 'alt', 'vario', 'hdg']
 
 const DEFAULT_ASI: AsiSpec = { max: 200, step: 40, minor: 10, green: [45, 150], yellow: [150, 180], red: 180 }
 
@@ -109,9 +118,10 @@ export class Hud {
     }
 
     // panel inferior
+    const gauges = d.glider ? GLIDER_GAUGES : GYRO_GAUGES
     const size = Math.max(92, Math.min(148, (W - 120) / 7.2))
     const gap = size * 0.14
-    const n = 6
+    const n = gauges.length
     const total = n * size + (n - 1) * gap
     let x = (W - total) / 2 + size / 2
     const y = H - size / 2 - 16
@@ -126,17 +136,10 @@ export class Hud {
     c.stroke()
     c.restore()
 
-    this.asi(c, x, y, size, d)
-    x += size + gap
-    this.alt(c, x, y, size, d)
-    x += size + gap
-    this.rotor(c, x, y, size, d)
-    x += size + gap
-    this.engine(c, x, y, size, d)
-    x += size + gap
-    this.vsi(c, x, y, size, d)
-    x += size + gap
-    this.hdg(c, x, y, size, d)
+    for (const g of gauges) {
+      this[g](c, x, y, size, d)
+      x += size + gap
+    }
 
     // barras laterales: gas y compensador, bola
     const left = (W - total) / 2 - pad - 54
@@ -148,7 +151,7 @@ export class Hud {
   }
 
   /** Dibuja un reloj en otro lienzo (panel 3D de la cabina, src/core/aircraft/Cockpit.ts). */
-  drawGauge(c: CanvasRenderingContext2D, kind: 'asi' | 'alt' | 'vsi' | 'rotor' | 'engine' | 'hdg', x: number, y: number, size: number, d: HudData): void {
+  drawGauge(c: CanvasRenderingContext2D, kind: GaugeKind, x: number, y: number, size: number, d: HudData): void {
     c.save()
     this[kind](c, x, y, size, d)
     c.restore()
@@ -414,22 +417,35 @@ export class Hud {
     c.restore()
   }
 
+  /** Variómetro de energía total (planeadores): ±5 m/s, cero a la izquierda. */
+  private vario(c: CanvasRenderingContext2D, x: number, y: number, s: number, d: HudData): void {
+    const r = this.face(c, x, y, s, t('hud.vario'), 'm/s')
+    const v = d.glider?.vario ?? d.vsFpm / 196.85
+    const A = (m: number) => Math.PI + (Math.max(-5, Math.min(5, m)) / 5) * Math.PI * 0.88
+    // sube: verde; baja: nada (el arco hace de referencia rápida al virar en una térmica)
+    this.arc(c, x, y, r * 0.86, A(0), A(5), 'rgba(126,224,138,0.55)', r * 0.05)
+    this.ticks(c, x, y, r, -5, 5, Math.PI - Math.PI * 0.88, Math.PI + Math.PI * 0.88, 1, 0.5, (m) => `${Math.abs(m)}`)
+    this.digital(c, x + r * 0.25, y + r * 0.27, r, `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}`, v > 0.05 ? '#7ee08a' : undefined)
+    this.needle(c, x, y, r, A(v))
+  }
+
   private bars(c: CanvasRenderingContext2D, x: number, y: number, h: number, d: HudData): void {
     c.save()
     const w = 14
     if (d.fuel !== undefined) this.fuelBar(c, Math.max(4, x - 24), y, h, w, d)
-    // gas
+    // gas (en un planeador, la palanca de aerofrenos: azul, y roja al final, donde frena la rueda)
     roundRect(c, x, y, w, h, 6)
     c.fillStyle = 'rgba(0,0,0,0.5)'
     c.fill()
-    const th = d.throttle * (h - 4)
+    const lever = d.glider ? d.glider.airbrake : d.throttle
+    const th = lever * (h - 4)
     roundRect(c, x + 2, y + h - 2 - th, w - 4, th, 4)
-    c.fillStyle = '#f6c400'
+    c.fillStyle = d.glider ? (lever > 0.9 ? '#ff6b5a' : '#4fc3f7') : '#f6c400'
     c.fill()
     c.fillStyle = 'rgba(255,255,255,0.7)'
     c.font = '600 10px "Barlow Condensed", Barlow, system-ui, sans-serif'
     c.textAlign = 'center'
-    c.fillText(t('hud.throttle'), x + w / 2, y - 6)
+    c.fillText(t(d.glider ? 'hud.airbrake' : 'hud.throttle'), x + w / 2, y - 6)
     // compensador
     const x2 = x + 24
     roundRect(c, x2, y, w, h, 6)
@@ -531,6 +547,10 @@ export class Hud {
     // indicadores
     yy = y + 97
     const tags: [string, boolean, string][] = [
+      // planeador: cable enganchado (ámbar; verde mientras tira) y aerofrenos fuera
+      [t('hud.cable'), d.glider?.cable === 'hooked', '#ffcf3a'],
+      [t('hud.cablePull'), d.glider?.cable === 'pull', '#7ee08a'],
+      [t('hud.brakesOut'), (d.glider?.airbrake ?? 0) > 0.05, '#4fc3f7'],
       [t('hud.prerot'), d.prerot, '#ffcf3a'],
       // frenos en rojo: tienen que saltar a la vista antes de prerrotar o rodar
       [t('hud.rotorBrake'), d.rotorBrake, '#ff6b5a'],

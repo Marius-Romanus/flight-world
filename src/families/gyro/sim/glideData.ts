@@ -7,20 +7,10 @@
 // Con flotadores (floatKit.ts), la clave es <id>+flot.
 
 import type { AirframeBase } from '../../../core/sim/airframe.ts'
+import { DEFAULT_GLIDE, type GlideData } from '../../../core/sim/glide.ts'
 import { AIRFRAMES } from './airframes.ts'
 
-export interface GlideData {
-  best: number
-  ratio: number
-  sink: number
-  minSink: number
-  minSinkV: number
-  bestOff: number
-  ratioOff: number
-  sinkOff: number
-  stickOff: number
-  flare: number
-}
+export type { GlideData } from '../../../core/sim/glide.ts'
 
 export const GLIDE: Record<string, GlideData> = {
   generic: { best: 88, ratio: 4.7, sink: -5.3, minSink: -4.3, minSinkV: 60, bestOff: 89, ratioOff: 4.2, sinkOff: -5.9, stickOff: 0.13, flare: 7 },
@@ -55,5 +45,5 @@ export function glideKey(af: AirframeBase): string {
 
 /** Planeo del aparato (si falta en la tabla, cifras de un biplaza tipo MTOsport). */
 export function glideFor(af: AirframeBase): GlideData {
-  return GLIDE[glideKey(af)] ?? GLIDE[af.id] ?? { best: 85, ratio: 4.7, sink: -5, minSink: -4.4, minSinkV: 55, bestOff: 85, ratioOff: 4.5, sinkOff: -5.3, stickOff: 0.2, flare: 6 }
+  return GLIDE[glideKey(af)] ?? GLIDE[af.id] ?? DEFAULT_GLIDE
 }

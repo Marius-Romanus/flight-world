@@ -16,25 +16,95 @@
 // por este registro; lo comprueba `npm run check-core` (tools/check-core.mjs), que lleva la lista de las
 // excepciones que quedan por quitar.
 
+import type { Camera, Matrix4, Scene, Texture } from 'three'
 import { aircraftById, registerAircraft, type AircraftSpec } from './aircraft/catalog.ts'
+import type { Settings } from './config.ts'
+import type { HudData } from './hud/Hud.ts'
 import { registerLiveries, type Livery } from './aircraft/liveries.ts'
 import { getLang } from './i18n.ts'
 import type { AirframeBase } from './sim/airframe.ts'
+import type { FlightModel, PilotAid } from './sim/flight.ts'
+import type { ExerciseDef } from './school/exercise.ts'
 
 /** Identificador de cada familia: es también el nombre de su carpeta en src/families y en public/models. */
 export type FamilyId = 'gyro' | 'glider' | 'ultralight'
+
+/** Lo que el juego le da a una familia para montar lo suyo en la partida. */
+export interface GameDeps {
+  scene: Scene
+  /** raíz de los archivos públicos (modelos…), con la barra final */
+  base: string
+}
+
+/** Lo que una familia ve del fotograma. */
+export interface GameFrame {
+  camera: Camera
+  /** exposición del render y altura del sol (para sus luces) */
+  exposure: number
+  sunY: number
+  /** se está volando (ni menú, ni repetición, ni accidente) */
+  flying: boolean
+  /** en la cabina */
+  cockpit: boolean
+  /** salida de sonido del entorno (null hasta que el jugador pulsa «Volar») */
+  audio: { ctx: AudioContext; node: AudioNode } | null
+}
+
+/**
+ * Lo propio de una familia durante la partida: sus efectos, su manera de despegar, lo que añade al
+ * panel… El juego (main.ts) llama a cada cosa en su momento sin saber qué hay detrás. La de los
+ * planeadores (families/glider/game.ts) pone el torno, la remolcadora, el cable y el variómetro.
+ */
+export interface FamilyGame {
+  /** salida nueva: el aparato está a punto de colocarse; ajustes del menú */
+  spawn?(ac: FlightModel, s: Settings): void
+  /** cada fotograma, tras la física y antes de dibujar */
+  frame?(dt: number, ac: FlightModel, f: GameFrame): void
+  /** lo que añade a los datos del panel de instrumentos */
+  hud?(ac: FlightModel, hd: HudData): void
+  /**
+   * Con qué pasos sale la guía de pilotaje (src/core/hud/Guide.ts): los textos `guide.<esto>.<clave>`
+   * sustituyen a los generales. Si falta, los del aparato del catálogo.
+   */
+  guideId?(ac: FlightModel, s: Settings): string
+  /** el origen del mundo se ha movido */
+  rebase?(m: Matrix4): void
+  setEnvMap?(tex: Texture | null): void
+  /** el jugador ya no vuela un aparato de esta familia: fuera sus cosas de la escena */
+  hide?(): void
+}
 
 /** Lo que una familia aporta al juego. Crece a medida que el núcleo deja de depender del autogiro. */
 export interface Family {
   id: FamilyId
   /** nombre de la familia en el hangar */
   name: { es: string; en: string }
+  /**
+   * Cómo se nombran sus aparatos en una frase, en cada idioma: uno solo, con su artículo («un
+   * autogiro»), y varios («autogiros»). Con ello se escribe el lema del menú (`familiesTagline`).
+   */
+  noun: { es: { one: string; many: string }; en: { one: string; many: string } }
   /** sus aparatos (fichas del menú); cada `id` es único entre todas las familias */
   aircraft: AircraftSpec[]
   /** colores de catálogo por aparato (los que no tienen lista no llevan selector) */
   liveries?: Record<string, Livery[]>
   /** ficha de uno de sus aparatos (pesos, motor, tren…), con su juego de flotadores si se pide */
   airframe(aircraftId: string, floats: boolean): AirframeBase
+  /** un modelo de vuelo nuevo de esta familia (el que lleva el jugador) */
+  createFlight(): FlightModel
+  /** su ayuda al pilotaje con teclado, si la tiene */
+  createAssist?(): PilotAid
+  /** sus ejercicios de la escuela */
+  exercises?: ExerciseDef[]
+  /** lo propio de la familia en la partida (efectos, lanzamiento, panel…) */
+  createGame?(deps: GameDeps): FamilyGame
+  /**
+   * Sus opciones del menú para el aparato elegido (pestaña «Aparato»): las pinta en `slot` y llama a
+   * `changed` cuando el jugador toca algo.
+   */
+  menu?(slot: HTMLElement, s: Settings, changed: () => void): void
+  /** juego de flotadores que se le puede montar a uno de sus aparatos: lo que pesa y si es anfibio */
+  floatKit?(aircraftId: string): { mass: number; amphib?: object | boolean } | undefined
 }
 
 const FAMILIES = new Map<FamilyId, Family>()
@@ -56,10 +126,29 @@ export function familyById(id: FamilyId): Family | undefined {
   return FAMILIES.get(id)
 }
 
+/** Familia de un aparato del catálogo (la del genérico si el `id` no existe). */
+export function familyOf(aircraftId: string): Family {
+  return FAMILIES.get(aircraftById(aircraftId).family)!
+}
+
 /** Ficha de un aparato del catálogo (la del genérico si el `id` no existe), de la familia que sea. */
 export function airframeOf(aircraftId: string, floats = false): AirframeBase {
   const a = aircraftById(aircraftId)
   return FAMILIES.get(a.family)!.airframe(a.id, floats)
+}
+
+/**
+ * Lema del menú para una edición que vuela estas familias: «Vuela un autogiro sobre el mundo real» si es
+ * una sola, «Vuela autogiros y planeadores sobre el mundo real» si son varias. Sale de las familias
+ * (su `noun`), no de un texto por juego: añadir una familia a una edición cambia el lema solo.
+ */
+export function familiesTagline(ids: FamilyId[]): { es: string; en: string } {
+  const list = ids.map((id) => FAMILIES.get(id)).filter((f): f is Family => f !== undefined)
+  const say = (lang: 'es' | 'en'): string => {
+    if (list.length === 1) return list[0].noun[lang].one
+    return new Intl.ListFormat(lang, { type: 'conjunction' }).format(list.map((f) => f.noun[lang].many))
+  }
+  return { es: `Vuela ${say('es')} sobre el mundo real`, en: `Fly ${say('en')} over the real world` }
 }
 
 export function familyName(f: Family): string {

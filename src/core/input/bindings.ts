@@ -14,9 +14,10 @@
 
 import { getLang, setKeyResolver } from '../i18n.ts'
 import type { Settings } from '../config.ts'
+import type { FamilyId } from '../family.ts'
 
 /** ejes: dos sentidos (palanca, pedales, mirar) o uno (gas, freno) */
-export type AxisId = 'pitch' | 'roll' | 'yaw' | 'throttle' | 'brake' | 'lookX' | 'lookY'
+export type AxisId = 'pitch' | 'roll' | 'yaw' | 'throttle' | 'brake' | 'airbrake' | 'lookX' | 'lookY'
 /** mientras se mantiene */
 export type HoldId =
   | 'stickFwd'
@@ -33,6 +34,9 @@ export type HoldId =
   | 'trimUp'
   | 'prerotator'
   | 'brakes'
+  | 'airbrakeOut'
+  | 'airbrakeIn'
+  | 'release'
   | 'lookUp'
   | 'lookDown'
   | 'lookLeft'
@@ -64,7 +68,7 @@ export type PressId =
 export type CtlId = AxisId | HoldId | PressId
 
 export type CtlKind = 'axis2' | 'axis1' | 'hold' | 'press'
-export type CtlGroup = 'stick' | 'power' | 'brakes' | 'aircraft' | 'view' | 'game'
+export type CtlGroup = 'stick' | 'power' | 'brakes' | 'glider' | 'aircraft' | 'view' | 'game'
 
 export interface CtlDef {
   id: CtlId
@@ -76,6 +80,8 @@ export interface CtlDef {
   fixed?: boolean
   /** la tecla la atiende otro módulo (radio, multijugador, repetición), no Input */
   ext?: boolean
+  /** mando propio de una familia de aparatos: solo sale en las ediciones que la vuelan */
+  family?: FamilyId
 }
 
 /** Origen de un mando en un mando de juego. */
@@ -129,17 +135,23 @@ export const CONTROLS: CtlDef[] = [
   k('throttleUp', 'hold', 'power', ['KeyR', 'PageUp']),
   k('throttleDown', 'hold', 'power', ['KeyF', 'PageDown']),
   k('engine', 'press', 'power', ['KeyM']),
-  k('prerotator', 'hold', 'power', ['KeyP']),
-  k('rotorBrake', 'press', 'power', ['KeyB']),
+  k('prerotator', 'hold', 'power', ['KeyP'], { family: 'gyro' }),
+  k('rotorBrake', 'press', 'power', ['KeyB'], { family: 'gyro' }),
   k('failure', 'press', 'power', ['F2']),
   // frenos
   k('brake', 'axis1', 'brakes', []),
   k('brakes', 'hold', 'brakes', ['Space']),
   k('parkBrake', 'press', 'brakes', ['KeyO']),
+  // planeador: aerofrenos y cable. La palanca de aerofrenos va en las teclas del gas (un planeador puro
+  // no tiene): atrás (F) = fuera, adelante (R) = dentro, como la palanca de verdad
+  k('airbrake', 'axis1', 'glider', [], { family: 'glider' }),
+  k('airbrakeOut', 'hold', 'glider', ['KeyF', 'PageDown'], { family: 'glider' }),
+  k('airbrakeIn', 'hold', 'glider', ['KeyR', 'PageUp'], { family: 'glider' }),
+  k('release', 'hold', 'glider', ['KeyN'], { family: 'glider' }),
   // aparato
   k('lights', 'press', 'aircraft', ['KeyL']),
   k('gear', 'press', 'aircraft', ['KeyT']),
-  k('spray', 'press', 'aircraft', ['KeyU']),
+  k('spray', 'press', 'aircraft', ['KeyU'], { family: 'gyro' }),
   // cámara y vista
   k('camera', 'press', 'view', ['KeyC']),
   k('cameraBack', 'press', 'view', ['KeyV']),
@@ -166,7 +178,7 @@ export const CONTROLS: CtlDef[] = [
 ]
 
 export const CTL: Record<CtlId, CtlDef> = Object.fromEntries(CONTROLS.map((c) => [c.id, c])) as Record<CtlId, CtlDef>
-export const GROUPS: CtlGroup[] = ['stick', 'power', 'brakes', 'aircraft', 'view', 'game']
+export const GROUPS: CtlGroup[] = ['stick', 'power', 'brakes', 'glider', 'aircraft', 'view', 'game']
 /** teclas que se pueden poner a cada mando */
 export const MAX_KEYS = 3
 

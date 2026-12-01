@@ -1,4 +1,4 @@
-// Autogiro de otro piloto: guarda sus instantáneas de estado, las interpola con
+// Aparato de otro piloto: guarda sus instantáneas de estado, las interpola con
 // un pequeño retardo (vuelo suave aunque la red tenga altibajos) y anima el modelo.
 
 import { Matrix4, Quaternion, Vector3, type Camera, type Object3D, type PerspectiveCamera, type Texture } from 'three'
@@ -6,7 +6,7 @@ import { Ellipsoid } from '@takram/three-geospatial'
 import { AircraftView, type AircraftPose } from '../aircraft/AircraftView.ts'
 import { aircraftById, aircraftUrl } from '../aircraft/catalog.ts'
 import { liveryOf } from '../aircraft/liveries.ts'
-import { airframeById } from '../../families/gyro/sim/airframes.ts'
+import { airframeOf } from '../family.ts'
 import { t } from '../i18n.ts'
 import type { PeerInfo, StateMsg } from './protocol.ts'
 import { waveIcon } from './radio/radioUi.ts'
@@ -42,6 +42,7 @@ interface Snap {
   sr: number
   th: number
   wb: number
+  ab: number
   g: boolean
   ag: number
 }
@@ -102,7 +103,7 @@ export class RemoteAircraft {
   readonly pose = new RemotePose()
   /** pose extrapolada al instante actual (para los choques) */
   readonly now = new RemotePose()
-  readonly ctl = { pitch: 0, roll: 0, throttle: 0, wheelBrake: 0 }
+  readonly ctl = { pitch: 0, roll: 0, throttle: 0, wheelBrake: 0, airbrake: 0 }
   status = ST_LOADING
   /** ms (reloj local) de la última instantánea */
   lastRecv = 0
@@ -180,7 +181,7 @@ export class RemoteAircraft {
     const livery = liveryOf(m.id, info.livery)
     if (url !== this.model) {
       this.model = url
-      void this.view.load(`${import.meta.env.BASE_URL}${url}`, airframeById(m.id, info.floats === true), livery).then(() => {
+      void this.view.load(`${import.meta.env.BASE_URL}${url}`, airframeOf(m.id, info.floats === true), livery).then(() => {
         this.view.setPassenger(this.info.passenger)
         if (this.envMap) this.view.setEnvMap(this.envMap)
       })
@@ -237,6 +238,7 @@ export class RemoteAircraft {
       sr: num(m.sr),
       th: num(m.th),
       wb: num(m.wb),
+      ab: num(m.ab),
       g: m.g === 1,
       ag: num(m.ag),
     })
@@ -296,6 +298,7 @@ export class RemoteAircraft {
     this.ctl.roll = lerp(a.sr, b.sr)
     this.ctl.throttle = lerp(a.th, b.th)
     this.ctl.wheelBrake = lerp(a.wb, b.wb)
+    this.ctl.airbrake = lerp(a.ab, b.ab)
     return true
   }
 

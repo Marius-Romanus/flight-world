@@ -10,12 +10,14 @@
 import './multiplayer.css'
 import { Group, Quaternion, Vector3, type Object3D, type PerspectiveCamera, type Scene, type Texture } from 'three'
 import { Ellipsoid } from '@takram/three-geospatial'
-import { CG, GEOM, type Autogyro, type Controls } from '../../families/gyro/sim/autogyro.ts'
+import { MODEL_CG as CG, type AirframeBase } from '../sim/airframe.ts'
+import type { Controls } from '../sim/controls.ts'
+import type { FlightModel } from '../sim/flight.ts'
+import { airframeOf } from '../family.ts'
 import type { World } from '../world/World.ts'
 import type { Location, Settings } from '../config.ts'
 import { aircraftById, aircraftName } from '../aircraft/catalog.ts'
 import { liveryOf } from '../aircraft/liveries.ts'
-import { airframeById } from '../../families/gyro/sim/airframes.ts'
 import { getLang, onLangChange, t } from '../i18n.ts'
 import type { AircraftPose } from '../aircraft/AircraftView.ts'
 import type { GroundBeam } from '../render/LandingLightEffect.ts'
@@ -52,7 +54,7 @@ import { keyHint, keyIs, onBindingsChange } from '../input/bindings.ts'
 
 /** Lo que el multijugador lee de la aplicación (main.ts). */
 export interface MpApp {
-  readonly ac: Autogyro
+  readonly ac: FlightModel
   readonly ctl: Controls
   readonly world: World | null
   readonly ground: { readonly valid: boolean; heightAt(x: number, z: number, out: Vector3): number }
@@ -91,28 +93,34 @@ const STORE = 'autogiro.mp.v1'
 const SEND_INTERVAL = 1000 / 15
 const IDLE_INTERVAL = 500
 const DEG = Math.PI / 180
-/** radio del rotor (m) del aparato de un piloto: va de 3,5 m (Sport Copter) a 6,9 m (Carter PAV) */
+/**
+ * Radio (m) de lo que barre un aparato para los choques: el del rotor (de 3,5 m, Sport Copter, a
+ * 6,9 m, Carter PAV) o, en uno de ala fija, media envergadura.
+ */
+function reachOf(af: AirframeBase): number {
+  return af.rotor?.radius ?? (af.span ?? 8) / 2
+}
 function rotorRadiusOf(aircraft: string): number {
-  return airframeById(aircraftById(aircraft).id).rotor.radius
+  return reachOf(airframeOf(aircraftById(aircraft).id))
 }
 /** inputs del menú que fija el anfitrión */
 const ROOM_INPUTS = ['depmode-map', 'depmode-place', 'country', 'location', 'btn-worldmap', 'customLat', 'customLon', 'customHeading', 'hour', 'dayOfYear', 'windFrom', 'windSpeed', 'turbulence', 'terrainWind', 'clouds', 'btn-realwx', 'isaAir', 'oatC', 'qnh', 'visibility', 'precipKind', 'dewC']
 const COND_KEYS = ['locationId', 'customLat', 'customLon', 'customHeading', 'customName', 'hour', 'dayOfYear', 'windFrom', 'windSpeed', 'turbulence', 'terrainWind', 'clouds', 'isa', 'oatC', 'qnh', 'dewPointC', 'visibility', 'precip', 'weatherCode', 'windGustKt', 'collisions'] as const
 
-// puntos del fuselaje para los choques (respecto al CG, ejes cuerpo)
+// puntos del fuselaje para los choques (respecto al CG, ejes cuerpo): los del tándem abierto genérico
 const BODY_PTS = [
   new Vector3(1.95, -0.35, 0), // morro
   new Vector3(0.75, -0.05, 0), // cabina
   new Vector3(0.08, 0.1, 0),
   new Vector3(-0.95, 0.25, 0), // motor
-  GEOM.prop.clone(),
+  new Vector3(-1.5, 0.25, 0), // hélice
   new Vector3(-0.3, 1.25, 0), // mástil
   new Vector3(-2.2, -0.65, 0), // quilla
-  GEOM.fin.clone(),
-  GEOM.tail.clone(),
-  GEOM.noseWheel.clone(),
-  GEOM.mainL.clone(),
-  GEOM.mainR.clone(),
+  new Vector3(-3.5, 0.0, 0), // deriva
+  new Vector3(-3.75, -0.5, 0), // patín de cola
+  new Vector3(1.6, -1.05, 0), // rueda de morro
+  new Vector3(-0.27, -1.05, -0.95), // ruedas principales
+  new Vector3(-0.27, -1.05, 0.95),
 ].map((p) => p.sub(CG))
 const RIM_N = 16
 
@@ -745,7 +753,11 @@ export class Multiplayer {
     }
     _q.copy(_qF).multiply(ac.quat)
     _v.copy(ac.vel).applyQuaternion(_qF)
-    _n.copy(ac.rotor.normal).applyQuaternion(_qF)
+    // (sin rotor: la vertical del aparato, para quien lo dibuje con una versión anterior)
+    const rotor = ac.rotor
+    if (rotor) _n.copy(rotor.normal).applyQuaternion(_qF)
+    else _n.set(0, 1, 0).applyQuaternion(_q)
+    const hb = ac.hubBody
     const gy = app.ground.valid ? app.ground.heightAt(ac.pos.x, ac.pos.z, _t) : NaN
     const msg: StateMsg = {
       t: 's',
@@ -756,11 +768,11 @@ export class Multiplayer {
       q: [r(_q.x, 1e5), r(_q.y, 1e5), r(_q.z, 1e5), r(_q.w, 1e5)],
       v: [r(_v.x, 100), r(_v.y, 100), r(_v.z, 100)],
       n: [r(_n.x, 1e4), r(_n.y, 1e4), r(_n.z, 1e4)],
-      hb: [r(ac.hubBody.x, 1000), r(ac.hubBody.y, 1000), r(ac.hubBody.z, 1000)],
-      rr: Math.round(ac.rotor.rpm),
+      hb: hb ? [r(hb.x, 1000), r(hb.y, 1000), r(hb.z, 1000)] : [0, 0, 0],
+      rr: Math.round(rotor?.rpm ?? 0),
       er: Math.round(ac.engineRpm),
-      hp: r(ac.headPitch, 1e4),
-      hr: r(ac.headRoll, 1e4),
+      hp: r(ac.headPitch ?? 0, 1e4),
+      hr: r(ac.headRoll ?? 0, 1e4),
       rd: r(ac.rudder, 1000),
       ns: r(ac.noseSteer, 1000),
       sp: r(app.ctl.pitch, 1000),
@@ -771,6 +783,7 @@ export class Multiplayer {
       th: r(app.ctl.throttle, 100),
       wb: r(app.ctl.wheelBrake, 100),
     }
+    if (ac.airbrake !== undefined) msg.ab = r(ac.airbrake, 100)
     this.send(msg)
   }
 
@@ -788,7 +801,7 @@ export class Multiplayer {
       if (p.status !== ST_FLYING && p.status !== ST_CRASHED) continue
       if (now - p.lastRecv > 2000 || now - p.spawnedAt < 3000) continue
       const other = p.predict(now, w.frame.ecefToWorld, _qInv, shift)
-      const myR = ac.af.rotor.radius
+      const myR = reachOf(ac.af)
       const theirR = rotorRadiusOf(p.info.aircraft)
       if (!other || other.pos.distanceTo(ac.pos) > myR + theirR + 6) continue
       const rel = ac.vel.distanceTo(other.vel)
@@ -1217,8 +1230,11 @@ const _theirs = new Shape()
 export function shapeOf(pose: AircraftPose, s: Shape, rotorR: number): Shape {
   s.r = rotorR
   for (let i = 0; i < BODY_PTS.length; i++) s.body[i].copy(BODY_PTS[i]).applyQuaternion(pose.quat).add(pose.pos)
-  s.hub.copy(pose.hubBody).applyQuaternion(pose.quat).add(pose.pos)
-  s.normal.copy(pose.rotor.normal).normalize()
+  // (sin rotor: un disco con el ala, en el plano del aparato y centrado en él)
+  if (pose.hubBody) s.hub.copy(pose.hubBody).applyQuaternion(pose.quat).add(pose.pos)
+  else s.hub.copy(pose.pos)
+  if (pose.rotor) s.normal.copy(pose.rotor.normal).normalize()
+  else s.normal.set(0, 1, 0).applyQuaternion(pose.quat)
   // base del plano del disco
   _a.set(1, 0, 0).applyQuaternion(pose.quat)
   _a.addScaledVector(s.normal, -_a.dot(s.normal)).normalize()

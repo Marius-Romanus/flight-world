@@ -24,19 +24,20 @@ import { Graphics, LIGHT_LAYER } from './core/render/Graphics.ts'
 import { usesIgnTerrain, World, type GroundSample } from './core/world/World.ts'
 import { hasIgnTerrain } from './core/world/HeightSource.ts'
 import { setupCatastroMenu } from './core/world/catastro/catastroMenu.ts'
-import { Autogyro, defaultControls, type Environment, type GroundProvider } from './families/gyro/sim/autogyro.ts'
+import { Autogyro } from './families/gyro/sim/autogyro.ts'
+import { defaultControls } from './core/sim/controls.ts'
+import type { Environment, FlightModel, GroundProvider, PilotAid } from './core/sim/flight.ts'
+import { airframeOf, familiesTagline, familyOf, type Family, type FamilyGame, type FamilyId } from './core/family.ts'
 import { WindModel } from './core/sim/atmosphere.ts'
 import { WindField } from './core/world/WindField.ts'
 import { AirModel } from './core/sim/airMass.ts'
 import { WeatherSystem } from './core/fx/WeatherSystem.ts'
-import { PilotAssist } from './families/gyro/sim/assist.ts'
 import { AircraftView, SHADOW_ONLY_LAYER } from './core/aircraft/AircraftView.ts'
 import { BEAM } from './core/aircraft/AircraftLights.ts'
 import { aircraftById, aircraftName, aircraftNote, aircraftUrl, hangar } from './core/aircraft/catalog.ts'
 import { setEdition } from './core/edition.ts'
 import { DEFAULT_EDITION, EDITIONS } from './editions.ts'
 import { liveryOf } from './core/aircraft/liveries.ts'
-import { airframeById } from './families/gyro/sim/airframes.ts'
 import { Input } from './core/input/Input.ts'
 import { Vr, VR_DETAIL } from './core/vr/Vr.ts'
 import { setupVrUi } from './core/vr/vrUi.ts'
@@ -46,7 +47,7 @@ import { Guide } from './core/hud/Guide.ts'
 import { Telemetry, type TelemetryInfo } from './core/hud/Telemetry.ts'
 import { perf } from './core/hud/perf.ts'
 import { gpuHelpHtml } from './core/hud/gpuHelp.ts'
-import { Sound } from './core/audio/Sound.ts'
+import { aircraftVoice, Sound } from './core/audio/Sound.ts'
 import { Multiplayer } from './core/net/Multiplayer.ts'
 import { AirTraffic } from './core/airtraffic/AirTraffic.ts'
 import { CrashSystem, type AircraftState, type CrashWorld } from './core/crash/CrashSystem.ts'
@@ -80,7 +81,14 @@ if (EDITION.title) {
   addStrings('es', { 'doc.title': EDITION.title.es })
   addStrings('en', { 'doc.title': EDITION.title.en })
 }
+// el lema del menú nombra las familias que se pueden pilotar en esta edición (src/core/family.ts)
+const TAGLINE = familiesTagline(EDITION.families)
+addStrings('es', { 'menu.tagline': TAGLINE.es })
+addStrings('en', { 'menu.tagline': TAGLINE.en })
 $('brand').textContent = EDITION.name.toUpperCase()
+// (el rótulo del menú)
+const menuWord = document.querySelector<HTMLElement>('#menu .m-word')
+if (menuWord) menuWord.textContent = EDITION.name.toUpperCase()
 
 // ---------------------------------------------------------------------------
 // Suelo local para el modelo de vuelo: plano ajustado a 3 muestras por fotograma
@@ -111,11 +119,29 @@ class GroundCache implements GroundProvider {
 
 type State = 'loading' | 'flying' | 'crashed'
 
+/**
+ * El aparato guardado en los ajustes, si se puede volar en esta edición del juego; si no (los ajustes
+ * son de otra edición), el primero de su hangar. Deja los ajustes ya corregidos.
+ */
+function hangarAircraft(s: Settings): string {
+  const list = hangar()
+  if (list.length && !list.some((a) => a.id === s.aircraft)) s.aircraft = list[0].id
+  return s.aircraft
+}
+
 class App {
   settings: Settings = loadSettings()
   gfx: Graphics
   world: World | null = null
-  ac = new Autogyro()
+  /**
+   * El aparato que se vuela: el modelo de vuelo de la familia del elegido en el menú (src/core/family.ts).
+   * Cambia de objeto al pasar a un aparato de otra familia (`syncFamily`).
+   */
+  family: Family = familyOf(hangarAircraft(this.settings))
+  ac: FlightModel = this.family.createFlight()
+  /** lo propio de cada familia en la partida (efectos, lanzamiento…), creado la primera vez que se vuela */
+  private games = new Map<FamilyId, FamilyGame | null>()
+  private game: FamilyGame | null = null
   view = new AircraftView(true)
   input: Input
   rig: CameraRig
@@ -132,7 +158,8 @@ class App {
   wind = new WindModel()
   /** viento del terreno: relieve, obstáculos, térmicas y perfil del día (src/core/world/WindField.ts, src/core/sim/wind) */
   windField = new WindField()
-  assist = new PilotAssist()
+  /** ayuda al pilotaje con teclado de la familia (null: no tiene) */
+  assist: PilotAid | null = this.family.createAssist?.() ?? null
   ground = new GroundCache()
   ctl = defaultControls()
   env: Environment
@@ -148,6 +175,10 @@ class App {
   fps = 60
   private sample: GroundSample = { y: 0, normal: new Vector3() }
   private wv = new Vector3()
+  /** cómo cambia el viento de una punta de ala a la otra (aparatos de mucha envergadura) */
+  private spanGrad = new Vector3()
+  private spanW1 = new Vector3()
+  private spanW2 = new Vector3()
   private rebaseM = new Matrix4()
   private prevPos = new Vector3()
   private envTimer = 0
@@ -246,9 +277,13 @@ class App {
     })
 
     // escuela (src/core/school/School.ts): prepara sus ejercicios con los ajustes del menú y recoloca el aparato
+    const app = this
     this.school = new School({
       settings: this.settings,
-      ac: this.ac,
+      // (el del momento: cambia de objeto con la familia)
+      get ac() {
+        return app.ac
+      },
       scene: this.gfx.scene,
       world: () => this.world,
       state: () => this.state,
@@ -314,11 +349,31 @@ class App {
     const url = aircraftUrl(m, this.settings.floats)
     if (url === this.loadedAircraft) return
     this.loadedAircraft = url
-    void this.view.load(`${import.meta.env.BASE_URL}${url}`, airframeById(m.id, this.settings.floats), liveryOf(m.id, this.settings.liveries[m.id])).then(() => {
+    void this.view.load(`${import.meta.env.BASE_URL}${url}`, airframeOf(m.id, this.settings.floats), liveryOf(m.id, this.settings.liveries[m.id])).then(() => {
       this.view.setPassenger(this.settings.passenger)
       this.spray.setNozzles(this.view.sprayNozzles)
       if (this.envTex) this.view.setEnvMap(this.envTex)
     })
+  }
+
+  /**
+   * Pone el modelo de vuelo de la familia del aparato elegido: otro objeto si la familia cambia (de un
+   * autogiro a un planeador), con su ayuda al pilotaje y lo suyo de la partida.
+   */
+  private syncFamily(): void {
+    const fam = familyOf(this.settings.aircraft)
+    if (!this.games.has(fam.id)) this.games.set(fam.id, fam.createGame?.({ scene: this.gfx.scene, base: import.meta.env.BASE_URL }) ?? null)
+    const game = this.games.get(fam.id) ?? null
+    if (game && this.envTex) game.setEnvMap?.(this.envTex)
+    if (fam === this.family) {
+      this.game = game
+      return
+    }
+    this.game?.hide?.()
+    this.family = fam
+    this.ac = fam.createFlight()
+    this.assist = fam.createAssist?.() ?? null
+    this.game = game
   }
 
   /** Calidad efectiva: la elegida o, en automático, según la GPU detectada. */
@@ -378,15 +433,21 @@ class App {
     this.state = 'loading'
     this.loadingT = 0
     this.groundSeenT = 0
-    // geometría de vuelo del aparato elegido (ruedas, hélice, cola): ver families/gyro/sim/airframes.ts
-    this.ac.setAirframe(airframeById(s.aircraft, s.floats))
+    // el modelo de vuelo de su familia y la geometría de vuelo del aparato elegido (ruedas, hélice, cola):
+    // la ficha de cada uno está en su familia (families/<familia>/sim/airframes.ts)
+    this.syncFamily()
+    const af = airframeOf(s.aircraft, s.floats)
+    this.ac.setAirframe(af)
     this.ac.setLoad(s.passenger)
     // combustible del menú y fallos de motor (sim/powerplant.ts)
     applyPowerplantSettings(this.ac, s, true)
     this.lastFuelPct = s.fuelPct
     this.view.setPassenger(s.passenger)
     // fumigador: tolva cargada (hasta el peso máximo) y paso cerrado
-    this.spray.reset(airframeById(s.aircraft, s.floats).sprayer, this.view.sprayNozzles, this.ac)
+    if (this.ac instanceof Autogyro) this.spray.reset(af.sprayer, this.view.sprayNozzles, this.ac)
+    else this.spray.reset(undefined, [], null)
+    // lo propio de la familia (el torno o la remolcadora de un planeador)
+    this.game?.spawn?.(this.ac, s)
     this.ac.crash = null
     this.crashSys.reset()
     this.crashShown = false
@@ -398,8 +459,11 @@ class App {
     this.input.throttle = 0
     this.input.trim = 0
     this.input.keyStick = 0
-    this.assist.reset()
-    this.input.parkBrake = true
+    this.assist?.reset()
+    // (un planeador no tiene freno de aparcamiento: el de la rueda va con la palanca de aerofrenos)
+    this.input.parkBrake = !af.noParkBrake
+    this.input.airbrake = 0
+    this.input.leverIsAirbrake = !af.engine
     this.rotorBrake = true
     this.ctl = defaultControls()
     // guía lateral: en pista, pasos del despegue; en el aire, cómo volar
@@ -427,7 +491,7 @@ class App {
     this.ac.setGear(agl === null, true)
     this.input.trim = 0
     this.input.keyStick = 0
-    this.assist.reset()
+    this.assist?.reset()
     this.ground.p0.set(x, s.y, z)
     this.ground.n.copy(s.normal)
     this.ground.valid = true
@@ -459,9 +523,10 @@ class App {
       this.ac.setGear(!(loc.water || (w && w.water > 0.5 && normal.y > 0.998)), true)
       this.input.throttle = 0
       // (a flote no hay freno que valga: deriva con el viento hasta que se arranca)
-      if (loc.water) this.input.parkBrake = false
+      if (loc.water || af.noParkBrake) this.input.parkBrake = false
     } else {
-      const agl = loc.airAGL ?? 300
+      // (sin motor, con más altura: tiempo para encontrar una térmica)
+      const agl = Math.max(loc.airAGL ?? 300, af.engine ? 0 : 700)
       this.ac.placeInAir(x, groundY + agl, z, loc.heading, 29.5)
       // (en el aire, con el tren anfibio arriba: se baja para tomar en tierra)
       this.ac.setGear(false, true)
@@ -526,8 +591,9 @@ class App {
     this.prevPos.applyMatrix4(m)
     ac.vel.applyQuaternion(q)
     ac.quat.premultiply(q)
-    ac.rotor.normal.applyQuaternion(q)
-    ac.rotor.normalRate.applyQuaternion(q)
+    // (lo que el aparato guarde en coordenadas del mundo: el plano del rotor, el torno…)
+    ac.rebase?.(m, q)
+    this.game?.rebase?.(m)
     this.ground.applyMatrix(m)
     this.rig.rebase(m)
     this.vr.rebase(m)
@@ -570,7 +636,7 @@ class App {
     // combustible y fallos: avisos y, en un simulacro, el gas sujeto a ralentí
     const ppMsg = frozen ? null : powerplantFrame(ac, this.input)
     if (ppMsg) this.toast(ppMsg, 3.5)
-    if (this.settings.assist && !this.menuOpen && !frozen && this.state === 'flying')
+    if (this.assist && this.settings.assist && !this.menuOpen && !frozen && this.state === 'flying')
       this.assist.apply(dt, ac, this.ctl, {
         pitchActive: this.input.keyPitch,
         rollActive: this.input.keyRoll,
@@ -588,6 +654,7 @@ class App {
       if (this.state !== 'crashed' && !frozen) {
         this.windField.tempC = this.air.groundTempC()
         this.wind.local = this.windField.update(dt, w, ac.pos, Math.max(0, ac.agl), this.simDate.getTime())
+        this.updateWindSpan(dt)
       }
       if (this.state === 'loading') this.updateLoading(dt)
       else if (this.state === 'flying' && !this.menuOpen && !frozen) this.stepPhysics(dt)
@@ -642,9 +709,20 @@ class App {
     }
     this.view.lights.update(dt, this.gfx.camera, this.gfx.renderer.toneMappingExposure, this.gfx.sunDirWorld.y)
     // fumigación: caldo de las boquillas, gotas en el aire y nivel de la tolva
-    const sprayGround = this.ground.valid ? this.ground.heightAt(ac.pos.x, ac.pos.z, this.wv2) : null
-    const sprayMsg = this.spray.update(dt, ac, this.view.root, this.wv, sprayGround, this.state === 'flying' && !this.menuOpen && !frozen)
-    if (sprayMsg) this.toast(sprayMsg)
+    if (ac instanceof Autogyro) {
+      const sprayGround = this.ground.valid ? this.ground.heightAt(ac.pos.x, ac.pos.z, this.wv2) : null
+      const sprayMsg = this.spray.update(dt, ac, this.view.root, this.wv, sprayGround, this.state === 'flying' && !this.menuOpen && !frozen)
+      if (sprayMsg) this.toast(sprayMsg)
+    }
+    // lo propio de la familia: el cable, el torno o la remolcadora de un planeador, su variómetro…
+    this.game?.frame?.(dt, ac, {
+      camera: this.gfx.camera,
+      exposure: this.gfx.renderer.toneMappingExposure,
+      sunY: this.gfx.sunDirWorld.y,
+      flying: this.state === 'flying' && !this.menuOpen && !frozen && !rp,
+      cockpit: this.rig.mode === 'cockpit' && !this.menuOpen,
+      audio: this.sound.bus('ambient'),
+    })
     // agua: chapoteos, estela, rociones y soplado del rotor (src/core/fx/WaterFx.ts); el ruido del chapoteo
     // va por el sonido de los accidentes
     if (ac.onWater && this.sound.output) this.crashSys.attachAudio(this.sound.output.ctx, this.sound.output.node)
@@ -738,7 +816,7 @@ class App {
       groundSpeed: ac.groundSpeed,
       throttle: this.input.throttle,
       cierva: this.settings.aircraft === 'cierva',
-      aircraft: this.settings.aircraft,
+      aircraft: this.game?.guideId?.(ac, this.settings) ?? this.settings.aircraft,
       emergency: this.state === 'flying' ? powerplantGuide(ac) : null,
       // con flotadores, en el agua o yendo a ella (sin ruedas, o con el tren anfibio arriba)
       water: Boolean(ac.af.floats?.length) && (ac.onWater || ac.af.keelGear === true || (ac.af.amphib !== undefined && !ac.gearDown)),
@@ -833,6 +911,34 @@ class App {
   private readonly surfaceFn = (x: number, z: number): number | null => (this.ground.valid ? this.ground.heightAt(x, z, this.wv3) : null)
   private wv3 = new Vector3()
 
+  /**
+   * Aparatos de mucha envergadura (planeadores): el viento del terreno se mira también en las dos
+   * puntas de ala. En el borde de una térmica una sube más que la otra, y el modelo de vuelo lo nota
+   * (`Environment.windSpan`). Con el viento del terreno apagado, viento uniforme.
+   */
+  private updateWindSpan(dt: number): void {
+    const ac = this.ac
+    const span = ac.af.span
+    if (!span || !this.settings.terrainWind || this.state !== 'flying') {
+      this.env.windSpan = undefined
+      this.spanGrad.set(0, 0, 0)
+      return
+    }
+    const right = this.wv3.set(0, 0, 1).applyQuaternion(ac.quat)
+    const agl = Math.max(0, ac.agl) + 1
+    const ms = this.simDate.getTime()
+    const p = this.wv2
+    const ok = this.windField.at(p.copy(ac.pos).addScaledVector(right, span / 2), agl, ms, this.spanW1) && this.windField.at(p.copy(ac.pos).addScaledVector(right, -span / 2), agl, ms, this.spanW2)
+    if (!ok) {
+      this.env.windSpan = undefined
+      return
+    }
+    // (con el mismo paso bajo que el viento del centro: nada entra de golpe)
+    this.spanW1.sub(this.spanW2).multiplyScalar(1 / span)
+    this.spanGrad.lerp(this.spanW1, 1 - Math.exp(-dt / 0.25))
+    this.env.windSpan = this.spanGrad
+  }
+
   private updateLoading(dt: number): void {
     const w = this.world!
     this.loadingT += dt
@@ -896,10 +1002,12 @@ class App {
       this.school.step(h, ac, this.ctl)
     }
     // arranque con cuerda (Cierva C.6, sin prerrotador): lo que pasa con la cuerda y el personal de tierra
-    if (ac.ropeMsg) {
+    if (ac instanceof Autogyro && ac.ropeMsg) {
       this.toast(t(ac.ropeMsg, { rpm: Math.round(ac.rotor.rpm) }), 3)
       ac.ropeMsg = null
     }
+    // avisos del propio aparato (el torno, la remolcadora, el cable de un planeador)
+    for (const n of (ac as FlightModel).takeNotices?.() ?? []) this.toast(t(n.key, n.vars), n.secs ?? 3)
     // colisión con edificios/árboles (tiles 3D)
     if (!ac.crash && w.mode === 'google' && ac.vel.length() > 4) {
       const seg = new Vector3().subVectors(ac.pos, this.prevPos)
@@ -916,8 +1024,11 @@ class App {
     }
     // edificios y puentes de OpenStreetMap (modo sin clave)
     if (!ac.crash && (w.buildings || w.trees || w.bridges || w.power) && ac.vel.length() > 2) {
-      // morro, cola y puntas del rotor (aprox.)
-      const probes = [new Vector3(1.6, 0.2, 0), new Vector3(-2.6, 0.6, 0), new Vector3(0, 1.9, 3.8), new Vector3(0, 1.9, -3.8)]
+      // morro, cola y puntas del rotor (aprox.); en uno de ala fija, las del ala
+      const b2 = ac.rotor ? 0 : (ac.af.span ?? 0) / 2
+      const probes = b2
+        ? [new Vector3(2.6, 0, 0), new Vector3(-4.6, 0.9, 0), new Vector3(0, 0.6, b2), new Vector3(0, 0.6, -b2)]
+        : [new Vector3(1.6, 0.2, 0), new Vector3(-2.6, 0.6, 0), new Vector3(0, 1.9, 3.8), new Vector3(0, 1.9, -3.8)]
       let hit = w.hitsObstacle(ac.pos)
       for (const p of probes) if (!hit) hit = w.hitsObstacle(p.applyQuaternion(ac.quat).add(ac.pos))
       if (hit) {
@@ -1053,6 +1164,7 @@ class App {
     this.view.setEnvMap(this.envTex)
     this.mp.setEnvMap(this.envTex)
     this.airTraffic.setEnvMap(this.envTex)
+    this.game?.setEnvMap?.(this.envTex)
     this.world?.setEnvMap(this.envTex)
     this.gfx.skyLightBase = 0.35
   }
@@ -1109,6 +1221,10 @@ class App {
           if (!this.menuOpen && this.state === 'flying') requestFailure(this.ac)
           break
         case 'parkBrake':
+          if (this.ac.af.noParkBrake) {
+            this.toast(t('toast.noParkBrake'), 3)
+            break
+          }
           this.input.parkBrake = !this.input.parkBrake
           this.toast(t(this.input.parkBrake ? 'toast.parkOn' : 'toast.parkOff'))
           break
@@ -1134,7 +1250,7 @@ class App {
           if (!this.menuOpen) this.guide.toggle()
           break
         case 'spray':
-          if (!this.menuOpen && this.state === 'flying') this.toast(this.spray.toggle())
+          if (!this.menuOpen && this.state === 'flying' && this.ac instanceof Autogyro) this.toast(this.spray.toggle())
           break
         case 'gear':
           // tren de unos flotadores anfibios (floatKit.ts): sube o baja en unos segundos
@@ -1222,6 +1338,7 @@ class App {
     // repetición: instrumentos y cabina con lo grabado
     if (this.replay.active) return this.replay.updateHud(dt)
     const ac = this.ac
+    const gyro = ac instanceof Autogyro ? ac : null
     const w = this.world
     const sf = ac.specificForceBody
     const geo = w ? w.frame.worldToGeo(ac.pos) : { lat: 0, lon: 0, h: 0 }
@@ -1245,7 +1362,7 @@ class App {
           iasKmh: ac.ias * 3.6,
           altFt,
           vsFpm: ac.vs * this.air.vsiFactor(msl) * 196.85,
-          rotorRpm: ac.rotor.rpm,
+          rotorRpm: ac.rotor ? ac.rotor.rpm : 0,
           engineRpm: ac.engineOn || ac.engineRpm > 50 ? ac.engineRpm : 0,
           heading: hdg,
           slip: Math.max(-1, Math.min(1, (-sf.z / Math.max(0.3, sf.y)) * 4)),
@@ -1264,8 +1381,8 @@ class App {
           oilLow: pph.oilLow,
           drill: pph.drill,
           // (con cuerda, el C.6: encendido mientras tiran de ella)
-          prerot: ac.af.ropeStart ? ac.ropeLeft > 0 : this.ctl.prerotator,
-          rotorBrake: this.rotorBrake,
+          prerot: gyro?.af.ropeStart ? gyro.ropeLeft > 0 : this.ctl.prerotator,
+          rotorBrake: gyro ? this.rotorBrake : false,
           parkBrake: this.input.parkBrake,
           engineOn: ac.engineOn,
           camName: camName(this.rig.mode),
@@ -1280,11 +1397,13 @@ class App {
           hint: this.pilotHint(),
           rpmScale: ac.rpmScale,
           rpmWarn: ac.rpmWarnScale,
-          rotorArcs: ac.af.slowedRotor ? { green: [100, 380], red: 400 } : undefined,
-          tach: ac.af.engine.tach,
+          rotorArcs: ac.rotorArcs,
+          tach: ac.af.engine?.tach,
           asi: ac.af.asi,
           gear: ac.af.amphib || ac.af.retractGear ? (ac.gearPos >= 1 ? 'down' : ac.gearPos <= 0 ? 'up' : 'moving') : undefined,
         }
+      // lo que añade la familia (variómetro, aerofrenos y cable de un planeador)
+      this.game?.hud?.(ac, hd)
       this.hud.draw(hd, dt)
       this.replay.noteHud(hd)
       this.vrHud = hd
@@ -1300,9 +1419,12 @@ class App {
   private pilotHint(): string {
     const ac = this.ac
     if (!this.settings.assist || this.state !== 'flying') return ''
-    if (!ac.onGround && this.input.throttle < 0.5 && ac.vs < -2.5 && ac.agl < 9 && ac.agl > 1.5 && !this.assist.flaring)
+    // (las indicaciones son las de un autogiro: recogida, vueltas de rotor, segundo régimen)
+    const rotor = ac.rotor
+    if (!rotor) return ''
+    if (!ac.onGround && this.input.throttle < 0.5 && ac.vs < -2.5 && ac.agl < 9 && ac.agl > 1.5 && !this.assist?.flaring)
       return t('hint.flare')
-    if (ac.onGround && ac.groundSpeed > 8 && ac.rotor.rpm < 170 * ac.rpmWarnScale && this.input.throttle > 0.5)
+    if (ac.onGround && ac.groundSpeed > 8 && rotor.rpm < 170 * (ac.rpmWarnScale ?? 1) && this.input.throttle > 0.5)
       return t('hint.lowRotor')
     if (!ac.onGround && ac.agl > 3 && ac.agl < 60 && ac.ias * 3.6 < 60 && this.input.throttle > 0.7 && ac.vs < 1.5)
       return t('hint.backside')
@@ -1315,32 +1437,26 @@ class App {
     if (this.replay.active) return this.sound.update(this.replay.soundState(), dt)
     const ac = this.ac
     const cam = this.gfx.camera
+    const rotor = ac.rotor
     this.sound.update(
       {
         engineRpm: ac.engineRpm,
-        power: ac.enginePower / ac.maxPower,
-        rotorRpm: ac.rotor.rpm,
-        rotorLoad: ac.rotor.thrust / (ac.mass * 9.81),
+        power: ac.maxPower > 0 ? ac.enginePower / ac.maxPower : 0,
+        rotorRpm: rotor ? rotor.rpm : 0,
+        rotorLoad: rotor ? rotor.thrust / (ac.mass * 9.81) : 0,
         tas: ac.tas,
         rolling: ac.onGround ? ac.wheelRolling : 0,
         // (sin prerrotador, el C.6: la tecla solo llama al personal de tierra)
-        prerot: this.ctl.prerotator && ac.engineOn && !ac.af.ropeStart,
-        lowRotor: this.state === 'flying' && !ac.onGround && ac.rotor.rpm < 260 * ac.rpmWarnScale,
-        teeterHit: ac.rotor.teeterHit,
+        prerot: this.ctl.prerotator && ac.engineOn && !(ac instanceof Autogyro && ac.af.ropeStart),
+        lowRotor: rotor !== undefined && this.state === 'flying' && !ac.onGround && rotor.rpm < 260 * (ac.rpmWarnScale ?? 1),
+        teeterHit: rotor ? rotor.teeterHit : 0,
         cockpit: this.rig.mode === 'cockpit' && !this.menuOpen,
         distance: cam.position.distanceTo(ac.pos),
         engineOn: ac.engineOn,
         // tirones y cortes de un motor que falla (sim/powerplant.ts)
         misfire: ac.pp.rough,
         firing: ac.pp.power,
-        voice: {
-          cylinders: ac.af.engine.cylinders,
-          gear: ac.af.engine.gear,
-          propBlades: ac.af.propBlades ?? 3,
-          rotorBlades: ac.af.rotor.blades,
-          rpmMax: ac.af.engine.tach.green[1],
-          rotorRpm: 380 * ac.rpmScale,
-        },
+        voice: aircraftVoice(ac),
       },
       dt,
     )
@@ -1542,6 +1658,12 @@ class App {
         this.view.setLivery(liveryOf(ac, id))
         refreshMenuUi()
       },
+      // opciones propias de la familia del aparato (el lanzamiento de un planeador): valen ya
+      familyOption: () => {
+        saveSettings(s)
+        this.game?.spawn?.(this.ac, s)
+        refreshMenuUi()
+      },
     })
     // temperatura, QNH y tiempo real (src/core/menu/weatherMenu.ts)
     setupWeatherMenu({
@@ -1711,11 +1833,12 @@ class App {
       this.newDeparture()
     } else {
       this.loadAircraft()
-      const airframe = airframeById(s.aircraft, s.floats)
+      const airframe = airframeOf(s.aircraft, s.floats)
       const airframeChanged = airframe !== this.ac.af
       const passengerChanged = s.passenger !== this.lastPassenger
       if (!airframeChanged && !passengerChanged) return
-      if (this.airborne()) {
+      // (en el aire se cambia de aparato sin más, si es de la misma familia: otro modelo de vuelo vuelve a salir)
+      if (this.airborne() && familyOf(s.aircraft) === this.family) {
         if (airframeChanged) {
           this.ac.setAirframe(airframe)
           applyPowerplantSettings(this.ac, s, true)
@@ -1773,9 +1896,9 @@ class App {
     this.loadAircraft()
     // Cada aparato tiene su geometría de vuelo. En el aire se cambia sin más; en
     // el suelo hay que recolocarlo (las ruedas no apoyan en el mismo sitio).
-    const airframe = airframeById(s.aircraft, s.floats)
+    const airframe = airframeOf(s.aircraft, s.floats)
     const airframeChanged = airframe !== this.ac.af
-    const swapInFlight = airframeChanged && this.airborne()
+    const swapInFlight = airframeChanged && this.airborne() && familyOf(s.aircraft) === this.family
     if (swapInFlight) {
       this.ac.setAirframe(airframe)
       applyPowerplantSettings(this.ac, s, true)

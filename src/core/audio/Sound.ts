@@ -1,6 +1,8 @@
 // Sonido sintetizado con WebAudio: motor Rotax, hélice, "whop" del rotor bipala,
 // viento, rodadura, prerrotador y avisos.
 
+import type { FlightModel } from '../sim/flight.ts'
+
 export interface SoundState {
   engineRpm: number
   power: number // 0..1
@@ -38,6 +40,20 @@ export type SoundBus = 'engine' | 'rotor' | 'ambient' | 'traffic' | 'radio'
 const BUSES: SoundBus[] = ['engine', 'rotor', 'ambient', 'traffic', 'radio']
 
 const ROTAX_VOICE = { cylinders: 4, gear: 2.43, propBlades: 3, rotorBlades: 2, rpmMax: 5500, rotorRpm: 380 }
+
+/** Voz de un aparato a partir de su ficha (sin motor, un planeador: ninguna; solo se oye el viento). */
+export function aircraftVoice(ac: FlightModel): SoundState['voice'] {
+  const eng = ac.af.engine
+  if (!eng) return undefined
+  return {
+    cylinders: eng.cylinders,
+    gear: eng.gear,
+    propBlades: ac.af.propBlades ?? 3,
+    rotorBlades: ac.af.rotor?.blades ?? 2,
+    rpmMax: eng.tach.green[1],
+    rotorRpm: 380 * (ac.rpmScale ?? 1),
+  }
+}
 
 export class Sound {
   private ctx: AudioContext | null = null

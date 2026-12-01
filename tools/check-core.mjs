@@ -14,30 +14,10 @@ import { dirname, join, posix, relative, resolve } from 'node:path'
 
 const G = 'src/families/gyro'
 const PENDIENTES = {
-  // --- modelo de vuelo: el núcleo todavía recibe un `Autogyro` (hará falta un contrato de aparato común) ---
-  'src/core/airtraffic/AirTraffic.ts': [`${G}/sim/autogyro.ts`, `${G}/sim/airframes.ts`, `${G}/ai/fleet.ts`, `${G}/ai/pilot.ts`],
+  // --- tráfico aéreo: el piloto simulado y los aparatos que sabe llevar son los del autogiro (cada familia
+  //     traerá los suyos por el registro, como ya hace con el modelo de vuelo y los ejercicios) ---
+  'src/core/airtraffic/AirTraffic.ts': [`${G}/sim/airframes.ts`, `${G}/ai/fleet.ts`, `${G}/ai/pilot.ts`],
   'src/core/airtraffic/sim.ts': [`${G}/sim/airframes.ts`, `${G}/ai/pilot.ts`],
-  'src/core/camera/CameraRig.ts': [`${G}/sim/autogyro.ts`],
-  'src/core/crash/CrashSystem.ts': [`${G}/sim/autogyro.ts`, `${G}/sim/airframes.ts`],
-  'src/core/crash/wireStrike.ts': [`${G}/sim/autogyro.ts`],
-  'src/core/fx/WaterFx.ts': [`${G}/sim/autogyro.ts`],
-  'src/core/hud/engineUi.ts': [`${G}/sim/glideData.ts`],
-  'src/core/input/Input.ts': [`${G}/sim/autogyro.ts`, `${G}/sim/assist.ts`],
-  'src/core/menu/controlsMenu.ts': [`${G}/sim/autogyro.ts`],
-  'src/core/net/Multiplayer.ts': [`${G}/sim/autogyro.ts`, `${G}/sim/airframes.ts`],
-  'src/core/replay/Replay.ts': [`${G}/sim/autogyro.ts`],
-  'src/core/school/LandingRecorder.ts': [`${G}/sim/autogyro.ts`, `${G}/sim/glideData.ts`],
-  'src/core/school/School.ts': [`${G}/sim/autogyro.ts`, `${G}/school/exercises.ts`],
-  'src/core/school/schoolMenu.ts': [`${G}/school/exercises.ts`],
-  // --- ficha del aparato: el núcleo lee campos de la ficha del autogiro (hará falta una ficha base común) ---
-  'src/core/aircraft/AircraftView.ts': [`${G}/sim/autogyro.ts`, `${G}/sim/airframes.ts`],
-  'src/core/aircraft/Cockpit.ts': [`${G}/sim/autogyro.ts`],
-  'src/core/aircraft/WreckModel.ts': [`${G}/sim/autogyro.ts`],
-  'src/core/menu/menuUi.ts': [`${G}/sim/airframes.ts`, `${G}/sim/floatKit.ts`],
-  'src/core/net/RemoteAircraft.ts': [`${G}/sim/airframes.ts`],
-  'src/core/sim/wreck/Wreck.ts': [`${G}/sim/autogyro.ts`],
-  'src/core/sim/wreck/parts.ts': [`${G}/sim/autogyro.ts`],
-  'src/core/sim/wreck/shapes.ts': [`${G}/sim/autogyro.ts`],
 }
 
 const root = process.cwd()

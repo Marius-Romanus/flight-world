@@ -22,94 +22,10 @@ import { circuitGates, CIRCUIT_WIDTH, GATE, type Gate, type Local, type RwyFrame
 
 export type ExerciseId = 'taxi' | 'balance' | 'hop' | 'circuit' | 'precision' | 'poweroff' | 'efato' | 'crosswind' | 'turns' | 'slow'
 
-export interface StartPose {
-  s: number
-  d: number
-  /** null: en el suelo */
-  agl: number | null
-  /** m/s */
-  speed: number
-  /** rumbo respecto al de la pista (grados) */
-  hdg: number
-}
-
-/** Lo que ve el ejercicio en cada paso. */
-export interface Ctx {
-  dt: number
-  ac: Autogyro
-  loc: Local
-  f: RwyFrame
-  side: 1 | -1
-  /** altura del circuito sobre la pista (m) */
-  H: number
-  throttle: number
-  prerot: boolean
-  brake: number
-  /** rumbo del aparato respecto al de la pista (grados, −180…180) */
-  hdgRel: number
-  /** rumbo absoluto en el mundo (grados) */
-  hdg: number
-  /** lectura del altímetro (ft) a una altura h sobre la pista */
-  altFt(h: number): number
-  /** nueva puerta a resaltar */
-  nextGate(i: number): void
-}
-
-export interface Criterion {
-  key: string
-  vars?: Record<string, string | number>
-  ok: boolean
-}
-
-export interface Line {
-  key: string
-  vars?: Record<string, string | number>
-}
-
-export abstract class Runner {
-  /** indicación en curso (clave de i18n) y lecturas en vivo para el HUD */
-  step = ''
-  stepVars: Record<string, string | number> = {}
-  lines: Line[] = []
-  done = false
-  landing: LandingGrade | null = null
-  landingSample: LandingSample | null = null
-  abstract update(c: Ctx): void
-  abstract criteria(): Criterion[]
-  /** 0…10 */
-  abstract score(): number
-  /** la toma que cierra el ejercicio (si lo cierra una toma) */
-  onLanding(s: LandingSample, g: LandingGrade): void {
-    this.landingSample = s
-    this.landing = g
-    this.done = true
-  }
-  protected say(key: string, vars: Record<string, string | number> = {}): void {
-    this.step = key
-    this.stepVars = vars
-  }
-}
-
-export interface ExerciseDef {
-  id: ExerciseId
-  /** ejercicio del programa PPL(G) de la CAA al que corresponde */
-  syllabus: string
-  /** viento del ejercicio: de dónde viene respecto al rumbo de la pista (grados, + por la derecha) y nudos */
-  wind: { rel: number; kt: number }
-  /** acaba con una toma en la pista (su nota entra en la del ejercicio) */
-  landing: boolean
-  /** el ejercicio pide tomar en la pista: salirse cuenta */
-  wantRunway: boolean
-  /** punto de toma marcado (m desde el principio de la zona de toma) */
-  aim?: number
-  /** solo triciclos (rueda de morro) */
-  noseWheelOnly?: boolean
-  start(f: RwyFrame, side: 1 | -1, H: number): StartPose
-  gates?(f: RwyFrame, side: 1 | -1, H: number): Gate[]
-  /** recuadros pintados en la pista: [s0, s1, raya] */
-  boxes?(f: RwyFrame): Array<[number, number, number | null]>
-  make(f: RwyFrame, side: 1 | -1, H: number): Runner
-}
+// los tipos de un ejercicio son comunes a todas las familias (src/core/school/exercise.ts): se reexportan
+// para quien ya los tomaba de aquí
+import { Runner, type Criterion, type Ctx, type ExerciseDef, type StartPose } from '../../../core/school/exercise.ts'
+export { Runner, type Criterion, type Ctx, type ExerciseDef, type Line, type StartPose } from '../../../core/school/exercise.ts'
 
 const KMH = 3.6
 const kmh = (ms: number) => Math.round(ms * KMH)
@@ -144,7 +60,7 @@ class TaxiRunner extends Runner {
     this.s0 = -f.before + 15 + TAXI.dist
   }
   update(c: Ctx): void {
-    const ac = c.ac
+    const ac = c.ac as Autogyro
     const target = 200 * ac.rpmScale
     if (this.phase === 'taxi') {
       this.say('school.taxi.s1', { kmh: TAXI.speed })
@@ -199,7 +115,7 @@ class BalanceRunner extends Runner {
   private stopped = false
   private rolled = false
   update(c: Ctx): void {
-    const ac = c.ac
+    const ac = c.ac as Autogyro
     const up = pitchUp(ac)
     if (ac.groundSpeed > 5) this.rolled = true
     if (this.rolled) this.maxOff = Math.max(this.maxOff, Math.abs(c.loc.d))
@@ -249,7 +165,7 @@ class HopRunner extends Runner {
   private readonly last = new Vector3()
   private was = false
   update(c: Ctx): void {
-    const ac = c.ac
+    const ac = c.ac as Autogyro
     const air = !ac.onGround && ac.agl > 0.3
     if (air) {
       if (this.was) this.dist += Math.hypot(ac.pos.x - this.last.x, ac.pos.z - this.last.z)
@@ -312,7 +228,7 @@ class CircuitRunner extends Runner {
       this.told = true
       c.nextGate(0)
     }
-    const ac = c.ac
+    const ac = c.ac as Autogyro
     const g = this.gates[this.i]
     if (g) {
       // paso por el plano de la puerta, en su sentido
@@ -368,7 +284,7 @@ class ApproachRunner extends Runner {
     this.kind = kind
   }
   update(c: Ctx): void {
-    const ac = c.ac
+    const ac = c.ac as Autogyro
     this.say(ac.agl > 12 ? `school.${this.kind}.s1` : `school.${this.kind}.s2`, { m: PRECISION.aim })
     const to = (this.kind === 'precision' ? PRECISION.aim : 0) - c.loc.s
     this.lines = [
@@ -416,7 +332,7 @@ class EngineOutRunner extends Runner {
     this.cutAgl = 60 + Math.random() * 30
   }
   update(c: Ctx): void {
-    const ac = c.ac
+    const ac = c.ac as Autogyro
     const g = glideFor(ac.af)
     this.t += c.dt
     if (!this.cut) {
@@ -475,7 +391,7 @@ class TurnsRunner extends Runner {
   private maxBank = 0
   private done2 = [false, false]
   update(c: Ctx): void {
-    const ac = c.ac
+    const ac = c.ac as Autogyro
     this.t += c.dt
     if (this.t < TURNS.settle) {
       this.alt0 = c.loc.h
@@ -546,7 +462,7 @@ class SlowRunner extends Runner {
   private worst = 0
   private minIas = 999
   update(c: Ctx): void {
-    const ac = c.ac
+    const ac = c.ac as Autogyro
     const g = glideFor(ac.af)
     // banda: desde 15 km/h por debajo de la velocidad de mínimo descenso hasta ella
     const hi = Math.round(g.minSinkV / 5) * 5

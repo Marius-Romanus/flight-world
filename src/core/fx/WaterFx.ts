@@ -39,7 +39,7 @@ import {
 } from 'three'
 import { OVERLAY_LAYER } from '../render/Graphics.ts'
 import { hideWhenEmpty } from '../render/emptyDraws.ts'
-import type { Autogyro } from '../../families/gyro/sim/autogyro.ts'
+import type { FlightModel } from '../sim/flight.ts'
 import type { WetPoint } from '../sim/hydro.ts'
 import { BILLBOARD_FS, BILLBOARD_VS } from './CrashFx.ts'
 
@@ -441,7 +441,7 @@ export class WaterFx {
    * lo que corre por ella (sim/hydro.ts) y el soplado del rotor a poca altura sobre el agua.
    * `water(x, z)`: profundidad (0 en tierra); `surface(x, z)`: altura de la superficie.
    */
-  aircraft(dt: number, ac: Autogyro, water: ((x: number, z: number) => number) | null, surface: (x: number, z: number) => number | null): void {
+  aircraft(dt: number, ac: FlightModel, water: ((x: number, z: number) => number) | null, surface: (x: number, z: number) => number | null): void {
     const h = ac.hydro
     for (const s of h.splashes) this.splash(_p.set(s.x, s.y, s.z), _v.set(s.vx, s.vy, s.vz), s.size)
     h.splashes.length = 0
@@ -472,10 +472,11 @@ export class WaterFx {
       this.wake(`fl-${name}`, _p.set(g.back.x, g.back.y, g.back.z), _v.set(g.back.vx, g.back.vy, g.back.vz), g.back.size * 1.4)
       if (vh > 3) this.spray(_p.set(g.front.x, g.front.y, g.front.z), _v.set(g.front.vx, g.front.vy, g.front.vz), Math.min(1.4, vh / 14) * (0.4 + g.front.wet), dt)
     }
-    if (!water || ac.crash) return
+    const rotor = ac.rotor
+    if (!water || ac.crash || !rotor || !ac.hubBody) return
     // soplado del rotor: con empuje y a menos de ~2 radios del agua
-    const R = ac.rotor.p.radius
-    const T = ac.rotor.thrust
+    const R = rotor.p.radius
+    const T = rotor.thrust
     if (T < 300) return
     _d.copy(ac.hubBody).applyQuaternion(ac.quat).add(ac.pos)
     if (!(water(_d.x, _d.z) > 0)) return

@@ -69,8 +69,13 @@ export const FUEL: Record<string, FuelSpec> = {
   cierva_c6: { capacity: 116, unusable: 2, density: AVGAS, tank: v(0.9, 0.35), source: 'Avro 504K: 25,5 gal imperiales (Wikipedia); no utilizable y posición estimados', est: true },
 }
 
+/** el de un aparato sin motor */
+const NO_TANK: FuelSpec = { capacity: 1, unusable: 0, density: AVGAS, source: 'sin motor', none: true }
+
 /** Depósito del aparato (si no está en la tabla: el combustible de referencia de su ficha). */
 export function fuelSpec(af: AirframeBase): FuelSpec {
+  // (sin motor, un planeador: ni depósito ni consumo)
+  if (!af.engine) return NO_TANK
   return FUEL[af.id] ?? { capacity: Math.max(1, af.fuelMass / AVGAS), unusable: 1, density: AVGAS, source: 'sin datos: el combustible de la ficha', est: true }
 }
 
@@ -241,8 +246,8 @@ export const ENGINE_FUEL: Record<string, EngineFuel> = {
 const NO_FUEL: EngineFuel = { sfc: [[1, 0]], idle: 0, induction: 'none', iceRisk: 0, oilPressure: false, twoStroke: false, oilNormal: 0, source: 'ficción' }
 
 /** Consumo del motor (el impulsor de ficción del Sigilo no gasta). */
-export function engineFuel(eng: EngineSpec): EngineFuel {
-  return ENGINE_FUEL[eng.id] ?? NO_FUEL
+export function engineFuel(eng: EngineSpec | undefined): EngineFuel {
+  return (eng && ENGINE_FUEL[eng.id]) ?? NO_FUEL
 }
 
 /** Litros por kWh a la fracción `load` de la potencia máxima. */
@@ -276,6 +281,7 @@ export function cruiseFlowLph(eng: EngineSpec): number {
 
 /** Litros utilizables con los que se enciende el aviso de reserva: unos 20 min de crucero. */
 export function reserveLitres(af: AirframeBase): number {
+  if (!af.engine) return 0
   const fs = fuelSpec(af)
   const usable = fs.capacity - fs.unusable
   return Math.max(1.5, Math.min(usable * 0.3, Math.round(cruiseFlowLph(af.engine) / 3)))

@@ -5,8 +5,8 @@
 // Módulo sin DOM ni escena (lo usa también tools/school-test.ts).
 
 import { Vector3 } from 'three'
-import type { Autogyro } from '../../families/gyro/sim/autogyro.ts'
-import { glideFor } from '../../families/gyro/sim/glideData.ts'
+import type { FlightModel } from '../sim/flight.ts'
+import { DEFAULT_GLIDE } from '../sim/glide.ts'
 import type { LandingSample, RunwayHit } from './landingScore.ts'
 
 /** Dónde queda un punto del mundo respecto a la pista que toca (o null si no hay pista cerca). */
@@ -66,7 +66,7 @@ export class LandingRecorder {
    * Tras cada paso de la física. `stick`: palanca en cabeceo (−1…1, + atrás); `throttle`: gas (0…1). Devuelve la toma
    * terminada (parado, de nuevo en el aire o accidentado) o null.
    */
-  step(dt: number, ac: Autogyro, stick: number, throttle: number, locate: RunwayLocator): LandingSample | null {
+  step(dt: number, ac: FlightModel, stick: number, throttle: number, locate: RunwayLocator): LandingSample | null {
     this.t += dt
     if (ac.crash) {
       // accidente al tocar o en la carrera: la toma acaba aquí
@@ -157,7 +157,7 @@ export class LandingRecorder {
     return null
   }
 
-  private finish(_ac: Autogyro, crash: string | null): LandingSample {
+  private finish(_ac: FlightModel, crash: string | null): LandingSample {
     const s = this.sample!
     s.crash = crash
     this.sample = null
@@ -165,7 +165,7 @@ export class LandingRecorder {
     return s
   }
 
-  private capture(ac: Autogyro, locate: RunwayLocator): LandingSample {
+  private capture(ac: FlightModel, locate: RunwayLocator): LandingSample {
     _f.set(1, 0, 0).applyQuaternion(ac.quat)
     _r.set(0, 0, 1).applyQuaternion(ac.quat)
     const pitch = Math.asin(Math.max(-1, Math.min(1, _f.y)))
@@ -190,11 +190,11 @@ export class LandingRecorder {
       runway: loc.hit,
       wantRunway: loc.want,
       rollout: 0,
-      rotorRpm: ac.rotor.rpm,
-      rotorRef: 350 * ac.rpmScale,
+      rotorRpm: ac.rotor ? ac.rotor.rpm : 0,
+      rotorRef: 350 * (ac.rpmScale ?? 1),
       bounces: 0,
       flareAgl: this.flareAgl,
-      flareRef: glideFor(ac.af).flare,
+      flareRef: (ac.glide ?? DEFAULT_GLIDE).flare,
       water: ac.onWater,
     }
   }

@@ -3,8 +3,8 @@
 // modelo cargado y para las pruebas sin navegador).
 
 import { Vector3 } from 'three'
-import { CG, GEOM } from '../../../families/gyro/sim/autogyro.ts'
-import { bladeCuts, bladeSides, GENERIC_WRECK, PROP_HUB_R, TAIL_CUT_X, type WreckSpec } from './parts.ts'
+import { MODEL_CG as CG } from '../airframe.ts'
+import { bladeCuts, bladeSides, GENERIC_WRECK, PROP_HUB_R, TAIL_CUT_X, WRECK_GEOM as GEOM, type WreckSpec } from './parts.ts'
 
 export interface WheelShape {
   /** centro del eje (coordenadas del modelo) */

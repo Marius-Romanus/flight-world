@@ -4,7 +4,7 @@
 // dentro del radio de las palas, o pasa a menos de su radio de la célula o del mástil, hay choque.
 
 import { Quaternion, Vector3 } from 'three'
-import type { Autogyro } from '../../families/gyro/sim/autogyro.ts'
+import type { FlightModel } from '../sim/flight.ts'
 
 export type WireHit = 'rotor' | 'prop' | 'body'
 
@@ -41,16 +41,19 @@ interface Frame {
  * `segs`: tramos de cable cercanos en coordenadas del mundo (x0, y0, z0, x1, y1, z1, …);
  * `from`: postura al empezar el fotograma (null = solo la de ahora).
  */
-export function wireStrike(ac: Autogyro, segs: ArrayLike<number>, from: Pose | null): WireHit | null {
+export function wireStrike(ac: FlightModel, segs: ArrayLike<number>, from: Pose | null): WireHit | null {
   if (segs.length < 6) return null
-  const R = ac.rotor.p.radius
-  const rp = ac.af.propRadius
+  const rotor = ac.rotor
+  const hubB = ac.hubBody
+  if (!rotor || !hubB) return wingStrike(ac, segs, from)
+  const R = rotor.p.radius
+  const rp = ac.af.propRadius ?? 0
   const cg = ac.af.cg
-  const propBody = new Vector3().subVectors(ac.af.prop, cg)
+  const propBody = new Vector3().subVectors(ac.af.prop ?? cg, cg)
   const noseBody = new Vector3(2.1, -0.4, 0).sub(cg)
   const tailBody = new Vector3(-3.9, 0.4, 0).sub(cg)
   // el disco gira con el aparato: su normal en ejes del cuerpo, para los pasos intermedios
-  const nBody = ac.rotor.normal.clone().applyQuaternion(_q.copy(ac.quat).invert())
+  const nBody = rotor.normal.clone().applyQuaternion(_q.copy(ac.quat).invert())
   const frames: Frame[] = []
   const steps = from ? STEPS : 0
   for (let s = 0; s <= steps; s++) {
@@ -59,7 +62,7 @@ export function wireStrike(ac: Autogyro, segs: ArrayLike<number>, from: Pose | n
     const q = from ? new Quaternion().slerpQuaternions(from.quat, ac.quat, f) : ac.quat.clone()
     frames.push({
       pos,
-      hub: _hub.copy(ac.hubBody).applyQuaternion(q).add(pos).clone(),
+      hub: _hub.copy(hubB).applyQuaternion(q).add(pos).clone(),
       n: _n.copy(nBody).applyQuaternion(q).clone(),
       prop: _prop.copy(propBody).applyQuaternion(q).add(pos).clone(),
       ax: _ax.set(1, 0, 0).applyQuaternion(q).clone(),
@@ -67,9 +70,9 @@ export function wireStrike(ac: Autogyro, segs: ArrayLike<number>, from: Pose | n
       tail: _tail.copy(tailBody).applyQuaternion(q).add(pos).clone(),
     })
   }
-  const rotorOn = ac.rotor.rpm > 30
+  const rotorOn = rotor.rpm > 30
   // conicidad de las palas: la del buje y unos 1,2° más en vuelo (las puntas, unos 15 cm sobre el centro)
-  const cone = Math.tan(ac.rotor.p.precone) + 0.02
+  const cone = Math.tan(rotor.p.precone) + 0.02
   const propOn = ac.engineRpm > 300
   for (let i = 0; i + 5 < segs.length; i += 6) {
     _a.set(segs[i], segs[i + 1], segs[i + 2])
@@ -84,6 +87,32 @@ export function wireStrike(ac: Autogyro, segs: ArrayLike<number>, from: Pose | n
       _top.copy(fr.hub).addScaledVector(fr.n, 0.3)
       if (segSegDist(_a, _b, fr.pos, _top) < 0.15) return 'body'
       if (!rotorOn && discHit(_a, _b, fr.hub, fr.n, R, null, null, cone)) return 'rotor'
+    }
+  }
+  return null
+}
+
+/**
+ * Ala fija (sin rotor): el cable contra el fuselaje (de morro a cola) y contra el ala (de punta a
+ * punta), en los mismos pasos del movimiento del fotograma.
+ */
+function wingStrike(ac: FlightModel, segs: ArrayLike<number>, from: Pose | null): WireHit | null {
+  const cg = ac.af.cg
+  const b2 = (ac.af.span ?? 8) / 2
+  const pts = [new Vector3(2.4, -0.2, 0), new Vector3(-4.6, 0.3, 0), new Vector3(0, 0.6, -b2), new Vector3(0, 0.6, b2)].map((p) => p.sub(cg))
+  const steps = from ? STEPS : 0
+  for (let s = 0; s <= steps; s++) {
+    const f = steps ? s / steps : 1
+    const pos = from ? _p.lerpVectors(from.pos, ac.pos, f) : _p.copy(ac.pos)
+    const q = from ? _q.slerpQuaternions(from.quat, ac.quat, f) : _q.copy(ac.quat)
+    _nose.copy(pts[0]).applyQuaternion(q).add(pos)
+    _tail.copy(pts[1]).applyQuaternion(q).add(pos)
+    _hub.copy(pts[2]).applyQuaternion(q).add(pos)
+    _prop.copy(pts[3]).applyQuaternion(q).add(pos)
+    for (let i = 0; i + 5 < segs.length; i += 6) {
+      _a.set(segs[i], segs[i + 1], segs[i + 2])
+      _b.set(segs[i + 3], segs[i + 4], segs[i + 5])
+      if (segSegDist(_a, _b, _nose, _tail) < 0.4 || segSegDist(_a, _b, _hub, _prop) < 0.25) return 'body'
     }
   }
   return null

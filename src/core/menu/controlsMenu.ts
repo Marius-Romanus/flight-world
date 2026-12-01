@@ -17,7 +17,8 @@ import './controlsText.ts'
 import { applyI18n, has, onLangChange, t } from '../i18n.ts'
 import type { Input, InputSnapshot } from '../input/Input.ts'
 import type { Settings } from '../config.ts'
-import { defaultControls } from '../../families/gyro/sim/autogyro.ts'
+import { defaultControls } from '../sim/controls.ts'
+import { canFly } from '../edition.ts'
 import {
   CONTROLS,
   CTL,
@@ -364,8 +365,11 @@ function renderTable(pads: Gamepad[]): void {
     `<div class="cm-head"><span>${t('ctl.colAction')}</span><span>${t('ctl.colKeys')}</span><span>${t('ctl.colPad')}</span></div>`,
   ]
   for (const g of GROUPS) {
+    // (los mandos propios de una familia, solo en las ediciones que la vuelan)
+    const rows = CONTROLS.filter((c) => c.group === g && (!c.family || canFly(c.family)))
+    if (!rows.length) continue
     out.push(`<section class="cm-group"><h4>${t(`ctlg.${g}`)}</h4>`)
-    for (const c of CONTROLS) if (c.group === g) out.push(rowHtml(c.id, pads))
+    for (const c of rows) out.push(rowHtml(c.id, pads))
     if (g === 'power')
       out.push(
         `<div class="cm-row cm-fixed"><div class="cm-name"><b>${t('ctl.digits')}</b><small>${t('ctl.digits.d')}</small></div><div class="cm-keys"><span class="cm-chip cm-static">1</span><span class="cm-dots">…</span><span class="cm-chip cm-static">0</span></div><div class="cm-pads"></div></div>`,
@@ -892,7 +896,7 @@ function renderHelp(): void {
   for (const g of GROUPS) {
     const part: string[] = []
     for (const c of CONTROLS) {
-      if (c.group !== g || c.id === 'pause') continue
+      if (c.group !== g || c.id === 'pause' || (c.family && !canFly(c.family))) continue
       const ks = isAxis(c.id) ? [] : keysOf(c.id)
       const ps = map?.[c.id]
       if (!ks.length && !ps) continue

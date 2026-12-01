@@ -16,7 +16,11 @@ import type { Family } from '../../core/family.ts'
 export const ULTRALIGHT: Family = {
   id: 'ultralight',
   name: { es: 'Ultraligeros', en: 'Ultralights' },
+  noun: { es: { one: 'un ultraligero', many: 'ultraligeros' }, en: { one: 'an ultralight', many: 'ultralights' } },
   aircraft: [],
+  createFlight() {
+    throw new Error('Todavía no hay modelo de vuelo de ultraligeros')
+  },
   airframe(aircraftId) {
     throw new Error(`Todavía no hay fichas de ultraligeros: ${aircraftId}`)
   },

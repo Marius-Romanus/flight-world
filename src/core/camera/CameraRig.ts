@@ -1,7 +1,7 @@
 // Cámaras: persecución, cabina, órbita libre y "torre" (vista desde tierra).
 
 import { MathUtils, Matrix3, PerspectiveCamera, Quaternion, Vector3 } from 'three'
-import type { Autogyro } from '../../families/gyro/sim/autogyro.ts'
+import type { FlightModel } from '../sim/flight.ts'
 import type { AircraftView } from '../aircraft/AircraftView.ts'
 import { t } from '../i18n.ts'
 
@@ -79,13 +79,13 @@ export class CameraRig {
     this.cam = cam
   }
 
-  next(ac: Autogyro, groundY: number): CamMode {
+  next(ac: FlightModel, groundY: number): CamMode {
     const i = (MODES.indexOf(this.mode) + 1) % MODES.length
     this.setMode(MODES[i], ac, groundY)
     return this.mode
   }
 
-  setMode(m: CamMode, ac: Autogyro, groundY: number): void {
+  setMode(m: CamMode, ac: FlightModel, groundY: number): void {
     this.mode = m
     this.yawOff = 0
     this.pitchOff = m === 'cockpit' ? -0.08 : 0.2
@@ -129,7 +129,7 @@ export class CameraRig {
     }
   }
 
-  update(dt: number, ac: Autogyro, view: AircraftView, groundY: number, dragging: boolean): void {
+  update(dt: number, ac: FlightModel, view: AircraftView, groundY: number, dragging: boolean): void {
     const cam = this.cam
     const target = _v.copy(ac.pos).add(_v2.set(0, 0.6, 0))
     if (this.mode === 'cockpit') {
@@ -139,9 +139,11 @@ export class CameraRig {
       // invisibles a la vista, así que se deja en lo justo para notarla (antes rondaba 1 g).
       const prevR = this.rotorPhase
       const prevE = this.enginePhase
-      this.rotorPhase += (ac.rotor.p.blades * ac.rotor.rpm * Math.PI * dt) / 30
+      // (sin rotor, un planeador: nada que vibre)
+      const rotor = ac.rotor
+      this.rotorPhase += rotor ? (rotor.p.blades * rotor.rpm * Math.PI * dt) / 30 : 0
       this.enginePhase += 90 * dt
-      const amp = Math.min(1, ac.rotor.thrust / 4500) * 0.0008 * (0.4 + Math.min(1, ac.tas / 40))
+      const amp = rotor ? Math.min(1, rotor.thrust / 4500) * 0.0008 * (0.4 + Math.min(1, ac.tas / 40)) : 0
       const eng = 0.00025 * Math.min(1, ac.engineRpm / 5000)
       cam.position.y += avgSin(prevR, this.rotorPhase) * amp + avgSin(prevE, this.enginePhase) * eng
       if (this.rotorPhase > 1e4) this.rotorPhase %= Math.PI * 2
@@ -247,7 +249,7 @@ export class CameraRig {
   }
 }
 
-export function headingOf(ac: Autogyro): number {
+export function headingOf(ac: FlightModel): number {
   const f = _q.copy(ac.quat)
   const fwd = new Vector3(1, 0, 0).applyQuaternion(f)
   return Math.atan2(fwd.x, -fwd.z)

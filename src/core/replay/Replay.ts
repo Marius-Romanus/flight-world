@@ -10,12 +10,13 @@
 import { Color, Matrix4, Quaternion, Vector3, type Object3D } from 'three'
 import type { Graphics } from '../render/Graphics.ts'
 import type { GroundSample, World } from '../world/World.ts'
-import type { Autogyro, Controls } from '../../families/gyro/sim/autogyro.ts'
+import type { Controls } from '../sim/controls.ts'
+import type { FlightModel } from '../sim/flight.ts'
 import type { AircraftView, ViewControls } from '../aircraft/AircraftView.ts'
 import { camName, type CameraRig, type CameraRigState } from '../camera/CameraRig.ts'
 import type { Hud, HudData } from '../hud/Hud.ts'
 import type { CrashSystem } from '../crash/CrashSystem.ts'
-import type { Sound, SoundState } from '../audio/Sound.ts'
+import { aircraftVoice, type Sound, type SoundState } from '../audio/Sound.ts'
 import type { Chunk } from '../sim/wreck/Wreck.ts'
 import { CrashFx } from '../fx/CrashFx.ts'
 import { WaterFx } from '../fx/WaterFx.ts'
@@ -32,7 +33,7 @@ import { keyHint, keyIs, onBindingsChange } from '../input/bindings.ts'
 export interface ReplayHost {
   readonly gfx: Graphics
   readonly world: World | null
-  readonly ac: Autogyro
+  readonly ac: FlightModel
   readonly view: AircraftView
   readonly rig: CameraRig
   readonly hud: Hud
@@ -203,7 +204,7 @@ export class Replay {
   private simMs = 0
   private readonly dateObj = new Date(0)
   readonly ac = new ReplayAircraft()
-  private readonly vctl: Required<ViewControls> = { pitch: 0, roll: 0, yaw: 0, throttle: 0, wheelBrake: 0, prerotator: false, trim: 0, rotorBrake: false }
+  private readonly vctl: Required<ViewControls> = { pitch: 0, roll: 0, yaw: 0, throttle: 0, wheelBrake: 0, prerotator: false, trim: 0, rotorBrake: false, airbrake: 0 }
   private saved: Saved | null = null
   private readonly ui: ReplayUi
   private readonly host: ReplayHost
@@ -384,15 +385,22 @@ export class Replay {
       r[k + 1] = _v.y
       r[k + 2] = _v.z
     }
+    // (lo del rotor, en los aparatos que lo tienen; sin él, la vertical del aparato y ceros)
+    const rotor = ac.rotor
     vec(ac.vel, C.vx)
-    vec(ac.rotor.normal, C.nx)
+    if (rotor) vec(rotor.normal, C.nx)
+    else {
+      r[C.nx] = 0
+      r[C.ny] = 1
+      r[C.nz] = 0
+    }
     vec(this.hooks.wind, C.wx)
     r[C.ox] = ac.omega.x
     r[C.oy] = ac.omega.y
     r[C.oz] = ac.omega.z
-    r[C.rotorOmega] = ac.rotor.omega
-    r[C.headPitch] = ac.headPitch
-    r[C.headRoll] = ac.headRoll
+    r[C.rotorOmega] = rotor ? rotor.omega : 0
+    r[C.headPitch] = ac.headPitch ?? 0
+    r[C.headRoll] = ac.headRoll ?? 0
     r[C.rudder] = ac.rudder
     r[C.noseSteer] = ac.noseSteer
     r[C.engineRpm] = ac.engineRpm
@@ -400,9 +408,9 @@ export class Replay {
     r[C.cgx] = ac.cgOff.x
     r[C.cgy] = ac.cgOff.y
     r[C.cgz] = ac.cgOff.z
-    r[C.hbx] = ac.hubBody.x
-    r[C.hby] = ac.hubBody.y
-    r[C.hbz] = ac.hubBody.z
+    r[C.hbx] = ac.hubBody ? ac.hubBody.x : 0
+    r[C.hby] = ac.hubBody ? ac.hubBody.y : 0
+    r[C.hbz] = ac.hubBody ? ac.hubBody.z : 0
     const ctl = h.ctl
     r[C.pitch] = ctl.pitch
     r[C.roll] = ctl.roll
@@ -410,6 +418,8 @@ export class Replay {
     r[C.throttle] = ctl.throttle
     r[C.brake] = ctl.wheelBrake
     r[C.trim] = ctl.trim
+    r[C.airbrake] = ac.airbrake ?? 0
+    r[C.vario] = hd?.glider?.vario ?? 0
     r[C.ias] = hd?.iasKmh ?? ac.ias * 3.6
     r[C.altFt] = hd?.altFt ?? 0
     r[C.vsFpm] = hd?.vsFpm ?? ac.vs * 196.85
@@ -424,10 +434,10 @@ export class Replay {
     r[C.fuel] = hd?.fuel ?? 0
     r[C.fuelL] = hd?.fuelL ?? 0
     r[C.power] = ac.enginePower / Math.max(1, ac.maxPower)
-    r[C.thrust] = ac.rotor.thrust
+    r[C.thrust] = rotor ? rotor.thrust : 0
     r[C.tas] = ac.tas
     r[C.rolling] = ac.onGround ? ac.wheelRolling : 0
-    r[C.teeter] = ac.rotor.teeterHit
+    r[C.teeter] = rotor ? rotor.teeterHit : 0
     r[C.rough] = ac.pp.rough
     r[C.firing] = ac.pp.power
     let f = 0
@@ -724,7 +734,7 @@ export class Replay {
 
   private nextCamera(): void {
     const h = this.host
-    const m = h.rig.next(this.ac as unknown as Autogyro, this.groundY ?? this.ac.pos.y - 2)
+    const m = h.rig.next(this.ac as unknown as FlightModel, this.groundY ?? this.ac.pos.y - 2)
     if (m === 'tower') this.spotDirty = true
     this.hooks.toast(t('toast.camera', { name: camName(m) }))
   }
@@ -878,8 +888,8 @@ export class Replay {
     a.rotor.omega = r[C.rotorOmega]
     a.rotor.rpm = (a.rotor.omega * 60) / TAU
     a.rotor.thrust = r[C.thrust]
-    a.rotor.p.blades = h.ac.af.rotor.blades
-    a.rotor.p.radius = h.ac.af.rotor.radius
+    a.rotor.p.blades = h.ac.af.rotor?.blades ?? 2
+    a.rotor.p.radius = h.ac.af.rotor?.radius ?? 4.2
     a.headPitch = r[C.headPitch]
     a.headRoll = r[C.headRoll]
     a.rudder = r[C.rudder]
@@ -899,6 +909,7 @@ export class Replay {
     c.yaw = r[C.yaw]
     c.throttle = r[C.throttle]
     c.wheelBrake = r[C.brake]
+    c.airbrake = r[C.airbrake]
     c.prerotator = (this.flags & FL.prerot) !== 0
   }
 
@@ -922,7 +933,7 @@ export class Replay {
     const gy = this.groundAt(cam.x, cam.z, cam.y) ?? -1e6
     h.rig.timeScale = this.playing ? this.speed : 0
     if (h.rig.mode === 'tower') this.updateSpectator()
-    h.rig.update(dt, this.ac as unknown as Autogyro, h.view, gy, dragging)
+    h.rig.update(dt, this.ac as unknown as FlightModel, h.view, gy, dragging)
   }
 
   /**
@@ -1029,9 +1040,11 @@ export class Replay {
       hint: '',
       rpmScale: ac.rpmScale,
       rpmWarn: ac.rpmWarnScale,
-      rotorArcs: ac.af.slowedRotor ? { green: [100, 380], red: 400 } : undefined,
-      tach: ac.af.engine.tach,
+      rotorArcs: ac.rotorArcs,
+      tach: ac.af.engine?.tach,
+      asi: ac.af.asi,
       gear: f & FL.hasGear ? (f & FL.gearDown ? 'down' : f & FL.gearUp ? 'up' : 'moving') : undefined,
+      glider: ac.rotor ? undefined : { vario: r[C.vario], airbrake: r[C.airbrake], cable: 'none' },
     }
     const canvas = document.getElementById('hud') as HTMLCanvasElement | null
     if (canvas && canvas.style.opacity !== '1') canvas.style.opacity = '1'
@@ -1059,21 +1072,14 @@ export class Replay {
       tas: r[C.tas],
       rolling: r[C.rolling],
       prerot: (f & FL.prerot) !== 0 && (f & FL.engineOn) !== 0,
-      lowRotor: !(f & (FL.ground | FL.wreck)) && a.rotor.rpm < 260 * ac.rpmWarnScale,
+      lowRotor: ac.rotor !== undefined && !(f & (FL.ground | FL.wreck)) && a.rotor.rpm < 260 * (ac.rpmWarnScale ?? 1),
       teeterHit: r[C.teeter],
       cockpit: h.rig.mode === 'cockpit',
       distance: h.gfx.camera.position.distanceTo(a.pos),
       engineOn: (f & FL.engineOn) !== 0,
       misfire: r[C.rough],
       firing: r[C.firing],
-      voice: {
-        cylinders: af.engine.cylinders,
-        gear: af.engine.gear,
-        propBlades: af.propBlades ?? 3,
-        rotorBlades: af.rotor.blades,
-        rpmMax: af.engine.tach.green[1],
-        rotorRpm: 380 * ac.rpmScale,
-      },
+      voice: aircraftVoice(ac),
     }
   }
 

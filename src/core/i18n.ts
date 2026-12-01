@@ -164,6 +164,7 @@ const es: Dict = {
   'spec.cv': 'CV',
   'spec.rotor': 'Rotor',
   'spec.rotorUnit': 'm · {n} palas',
+  'spec.span': 'Envergadura',
   'spec.mass': 'Vacío / máx.',
   'menu.sunrise': 'Orto {h}',
   'menu.sunset': 'Ocaso {h}',
@@ -388,6 +389,8 @@ const es: Dict = {
   'toast.rotorBrakeOff': 'Freno de rotor: QUITADO',
   'toast.engineOn': 'Motor: en marcha',
   'toast.engineOff': 'Motor: parado',
+  'toast.noEngine': 'Este aparato no tiene motor',
+  'toast.noParkBrake': 'Sin freno de aparcamiento: la rueda frena al final de la palanca de aerofrenos',
   'toast.parkOn': 'Freno de parking: PUESTO',
   'toast.parkOff': 'Freno de parking: QUITADO',
   // arranque con cuerda (Cierva C.6, sin prerrotador: families/gyro/sim/autogyro.ts, ropeTorque)
@@ -425,6 +428,11 @@ const es: Dict = {
   'hud.vsi': 'VARIÓMETRO',
   'hud.rotor': 'ROTOR',
   'hud.engine': 'MOTOR',
+  'hud.vario': 'VARIO',
+  'hud.airbrake': 'AEROFR.',
+  'hud.cable': 'CABLE',
+  'hud.cablePull': 'CABLE TIRA',
+  'hud.brakesOut': 'AEROFRENOS',
   'hud.throttle': 'GAS',
   'hud.trim': 'TRIM',
   'hud.wind': 'VIENTO',
@@ -970,6 +978,7 @@ const en: Dict = {
   'spec.cv': 'hp',
   'spec.rotor': 'Rotor',
   'spec.rotorUnit': 'm · {n} blades',
+  'spec.span': 'Wingspan',
   'spec.mass': 'Empty / max',
   'menu.sunrise': 'Sunrise {h}',
   'menu.sunset': 'Sunset {h}',
@@ -1216,6 +1225,8 @@ const en: Dict = {
   'toast.rotorBrakeOff': 'Rotor brake: OFF',
   'toast.engineOn': 'Engine: running',
   'toast.engineOff': 'Engine: stopped',
+  'toast.noEngine': 'This aircraft has no engine',
+  'toast.noParkBrake': 'No parking brake: the wheel brakes at the end of the airbrake lever',
   'toast.parkOn': 'Parking brake: ON',
   'toast.parkOff': 'Parking brake: OFF',
   'toast.ropePull': 'The ground crew pull the rope: the rotor spins up…',
@@ -1252,6 +1263,11 @@ const en: Dict = {
   'hud.altitude': 'ALTITUDE',
   'hud.vsi': 'VERT SPEED',
   'hud.rotor': 'ROTOR',
+  'hud.vario': 'VARIO',
+  'hud.airbrake': 'AIRBRK',
+  'hud.cable': 'CABLE',
+  'hud.cablePull': 'CABLE PULLS',
+  'hud.brakesOut': 'AIRBRAKES',
   'hud.engine': 'ENGINE',
   'hud.throttle': 'THR',
   'hud.trim': 'TRIM',
@@ -2076,6 +2092,11 @@ function fill(s: string, vars: Record<string, string | number>): string {
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /** Punto de choque del modelo de vuelo (nombre en español = identificador) con su artículo. */
+/** Artículo en español de piezas que trae una familia de aparatos («la cúpula»); sin él, «el». */
+export function addPartArticles(dict: Record<string, string>): void {
+  Object.assign(ES_PART_ARTICLE, dict)
+}
+
 export function partLabel(name: string): string {
   if (current === 'es') return `${ES_PART_ARTICLE[name] ?? 'el'} ${name}`
   return en[`pt.${name}`] ?? `the ${name}`

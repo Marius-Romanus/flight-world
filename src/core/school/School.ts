@@ -15,10 +15,11 @@
 import { Vector3, type Scene } from 'three'
 import { saveSettings, type Location, type Settings } from '../config.ts'
 import { locale, onLangChange, t } from '../i18n.ts'
-import type { Autogyro, Controls } from '../../families/gyro/sim/autogyro.ts'
+import type { Controls } from '../sim/controls.ts'
+import type { FlightModel } from '../sim/flight.ts'
 import { aircraftById, aircraftName } from '../aircraft/catalog.ts'
 import type { World } from '../world/World.ts'
-import { EXERCISES, exerciseById, type Criterion, type Ctx, type ExerciseDef, type Runner } from '../../families/gyro/school/exercises.ts'
+import { exercisesOf, type Criterion, type Ctx, type ExerciseDef, type Runner } from './exercise.ts'
 import { addAttempt, addLanding, bestScore, loadSchool, saveSchool, type SchoolData } from './history.ts'
 import { LandingRecorder } from './LandingRecorder.ts'
 import { gradeLanding, type LandingGrade, type LandingSample, type RunwayHit } from './landingScore.ts'
@@ -29,7 +30,7 @@ import './school.css'
 
 export interface SchoolHost {
   settings: Settings
-  ac: Autogyro
+  ac: FlightModel
   scene: Scene
   world(): World | null
   state(): 'loading' | 'flying' | 'crashed'
@@ -174,8 +175,8 @@ export class School {
   }
 
   start(id: string): void {
-    const def = exerciseById(id)
     const h = this.host
+    const def = exercisesOf(h.settings.aircraft).find((e) => e.id === id)
     if (!def || this.blocked(def)) return
     const s = h.settings
     if (this.active) this.restoreSettings()
@@ -363,9 +364,13 @@ export class School {
   // -------------------------------------------------------------------------
 
   /** Tras cada paso de la física (main.stepPhysics). */
-  step(dt: number, ac: Autogyro, ctl: Controls): void {
+  step(dt: number, ac: FlightModel, ctl: Controls): void {
     const a = this.active
     if (a && (a.phase === 'placing' || a.t <= 0.5)) return
+    // (la nota de la toma mide lo que se le pide a un autogiro: posarse casi parado y con el rotor en
+    // vueltas. Un aparato sin rotor, que toca a 80 km/h, necesita su propio baremo: mientras no lo
+    // tenga su familia, no se le pone nota)
+    if (!ac.rotor) return
     const s = this.rec.step(dt, ac, ctl.pitch, this.host.throttle(), this.locate)
     if (s) this.onLanding(s)
   }
@@ -516,9 +521,10 @@ export class School {
         break
       case 'next': {
         if (!a) break
-        const i = EXERCISES.findIndex((e) => e.id === a.def.id)
-        for (let k = 1; k <= EXERCISES.length; k++) {
-          const next = EXERCISES[(i + k) % EXERCISES.length]
+        const list = exercisesOf(this.host.settings.aircraft)
+        const i = list.findIndex((e) => e.id === a.def.id)
+        for (let k = 1; k <= list.length; k++) {
+          const next = list[(i + k) % list.length]
           if (!this.blocked(next)) {
             this.start(next.id)
             break
@@ -572,8 +578,9 @@ export class School {
   }
 
   private head(def: ExerciseDef): string {
-    const n = EXERCISES.indexOf(def) + 1
-    return `<div class="sc-kicker">${t('school.card.kicker', { n, of: EXERCISES.length })}</div><h3>${t(`school.ex.${def.id}.name`)}</h3>`
+    const list = exercisesOf(this.host.settings.aircraft)
+    const n = list.indexOf(def) + 1
+    return `<div class="sc-kicker">${t('school.card.kicker', { n, of: list.length })}</div><h3>${t(`school.ex.${def.id}.name`)}</h3>`
   }
 
   private runHtml(a: Active): string {

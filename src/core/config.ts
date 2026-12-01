@@ -675,6 +675,15 @@ export interface Settings {
   mapLocationId: string
   placeLocationId: string
   start: StartMode
+  /**
+   * Planeadores: cómo despegan (torno o remolcados por una avioneta), longitud del cable del torno (m)
+   * y altura sobre el campo a la que la remolcadora da la señal de suelta (m).
+   */
+  launch: 'winch' | 'aerotow'
+  winchCable: number
+  towHeight: number
+  /** variómetro acústico */
+  varioSound: boolean
   passenger: boolean
   /** con flotadores (solo los aparatos con juego de flotadores: src/families/gyro/sim/floatKit.ts) */
   floats: boolean
@@ -776,6 +785,10 @@ export const DEFAULT_SETTINGS: Settings = {
   mapLocationId: 'lemt26',
   placeLocationId: 'alhambra',
   start: 'runway',
+  launch: 'winch',
+  winchCable: 1000,
+  towHeight: 600,
+  varioSound: true,
   passenger: false,
   floats: false,
   liveries: {},

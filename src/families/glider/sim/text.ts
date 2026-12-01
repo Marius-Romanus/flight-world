@@ -1,0 +1,68 @@
+// Textos propios de los planeadores (avisos del modelo de vuelo, del torno y del remolque), en los dos
+// idiomas. Se apuntan en el diccionario común al cargar la familia.
+
+import { addPartArticles, addStrings } from '../../../core/i18n.ts'
+
+addPartArticles({ cúpula: 'la', 'ala izquierda': 'el', 'ala derecha': 'el', 'punta de ala izquierda': 'la', 'punta de ala derecha': 'la', 'rueda principal': 'la' })
+
+addStrings('es', {
+  'warn.vne': 'VELOCIDAD EXCESIVA (VNE)',
+  'warn.stall': 'PÉRDIDA',
+  'warn.brakesOpen': 'AEROFRENOS FUERA',
+  'warn.winchFast': 'DEMASIADO RÁPIDO PARA EL TORNO',
+  'warn.towFast': 'DEMASIADO RÁPIDO PARA EL REMOLQUE',
+  'warn.gLimit': 'FACTOR DE CARGA',
+  'crash.flutter.title': 'Rotura en vuelo: bataneo',
+  'crash.flutter.detail': 'A {kmh} km/h, muy por encima de la velocidad de nunca exceder ({vne} km/h), las alas han entrado en bataneo y se han roto.',
+  'crash.overload.title': 'Rotura en vuelo: ala sobrecargada',
+  'crash.overload.detail': 'El ala ha roto a {g} g ({kmh} km/h): una recogida brusca a demasiada velocidad.',
+  'crash.wingtip.title': 'Punta de ala contra el suelo',
+  'crash.wingtip.detail': 'La punta del ala ha tocado el suelo a {kmh} km/h y el planeador ha hecho el caballito.',
+  'glider.launch.moving': 'Para el planeador antes de pedir el lanzamiento',
+  'glider.winch.hooked': 'Cable del torno enganchado ({m} m) · el torno tensa…',
+  'glider.winch.taut': 'Cable tenso · alas niveladas · ¡listo!',
+  'glider.winch.allOut': '¡Fuera!',
+  'glider.tow.hooked': 'Cuerda de remolque enganchada ({m} m) · la remolcadora tensa…',
+  'glider.tow.taut': 'Cuerda tensa · alas niveladas · ¡listo!',
+  'glider.tow.allOut': '¡Fuera! · mantente detrás de la remolcadora',
+  'glider.tow.signal': 'La remolcadora mueve las alas a {m} m: suelta la cuerda y vira a la derecha',
+  'glider.tow.dropped': 'La remolcadora ha soltado la cuerda · {m} m sobre el campo',
+  'glider.released': 'Cable suelto · {m} m sobre el campo ({ft} ft)',
+  'glider.unhooked': 'Cable desenganchado',
+  'glider.backRelease': 'El gancho ha soltado solo · {m} m sobre el campo ({ft} ft)',
+  'glider.weakLink': '¡Fusible roto! · baja el morro · {m} m sobre el campo',
+})
+
+addStrings('en', {
+  'warn.vne': 'OVERSPEED (VNE)',
+  'warn.stall': 'STALL',
+  'warn.brakesOpen': 'AIRBRAKES OPEN',
+  'warn.winchFast': 'TOO FAST FOR THE WINCH',
+  'warn.towFast': 'TOO FAST FOR AEROTOW',
+  'warn.gLimit': 'LOAD FACTOR',
+  'crash.flutter.title': 'In-flight break-up: flutter',
+  'crash.flutter.detail': 'At {kmh} km/h, well above the never-exceed speed ({vne} km/h), the wings fluttered and broke.',
+  'crash.overload.title': 'In-flight break-up: wing overload',
+  'crash.overload.detail': 'The wing failed at {g} g ({kmh} km/h): a sharp pull-up at too high a speed.',
+  'crash.wingtip.title': 'Wing tip hit the ground',
+  'crash.wingtip.detail': 'The wing tip touched the ground at {kmh} km/h and the glider ground-looped.',
+  'glider.launch.moving': 'Stop the glider before asking for the launch',
+  'glider.winch.hooked': 'Winch cable hooked on ({m} m) · taking up slack…',
+  'glider.winch.taut': 'Cable taut · wings level · ready!',
+  'glider.winch.allOut': 'All out!',
+  'glider.tow.hooked': 'Tow rope hooked on ({m} m) · the tug takes up slack…',
+  'glider.tow.taut': 'Rope taut · wings level · ready!',
+  'glider.tow.allOut': 'All out! · stay behind the tug',
+  'glider.tow.signal': 'The tug rocks its wings at {m} m: release and turn right',
+  'glider.tow.dropped': 'The tug has dropped the rope · {m} m above the field',
+  'glider.released': 'Cable released · {m} m above the field ({ft} ft)',
+  'glider.unhooked': 'Cable unhooked',
+  'glider.backRelease': 'The hook back-released · {m} m above the field ({ft} ft)',
+  'glider.weakLink': 'Weak link broken! · lower the nose · {m} m above the field',
+  'pt.cúpula': 'the canopy',
+  'pt.ala izquierda': 'the left wing',
+  'pt.ala derecha': 'the right wing',
+  'pt.punta de ala izquierda': 'the left wing tip',
+  'pt.punta de ala derecha': 'the right wing tip',
+  'pt.rueda principal': 'the main wheel',
+})

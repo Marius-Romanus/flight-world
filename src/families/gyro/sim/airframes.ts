@@ -11,7 +11,7 @@
 // también el peso en vacío, la resistencia de la célula y el motor (prestaciones).
 
 import { Vector3 } from 'three'
-import { CELIER_912ULST, GENET_MAJOR, GENET_MAJOR_I, LE_RHONE_9J, LYCOMING_IO540, MCCULLOCH_4318A, PLASMA_MHD, KINNER_R5, ROTAX_503, ROTAX_912ULS, ROTAX_914UL, ROTAX_915IS } from '../../../core/sim/engines.ts'
+import { CELIER_912ULST, GENET_MAJOR, GENET_MAJOR_I, LE_RHONE_9J, LYCOMING_IO540, MCCULLOCH_4318A, PLASMA_MHD, KINNER_R5, ROTAX_503, ROTAX_912ULS, ROTAX_914UL, ROTAX_915IS, type EngineSpec } from '../../../core/sim/engines.ts'
 import { DEFAULT_ROTOR, type RotorParams } from './rotor.ts'
 import type { WreckZones } from '../../../core/sim/wreck/parts.ts'
 import type { CspPropSpec, SlowedRotorSpec, WingSpec } from './compound.ts'
@@ -29,6 +29,10 @@ export type { AsiSpec, CrashPoint, RetractGearSpec, SprayerSpec } from '../../..
 export interface Airframe extends AirframeBase {
   hub: Vector3
   headPivot: Vector3
+  // (en la ficha común son opcionales: un planeador no lleva hélice ni motor; un autogiro, siempre)
+  prop: Vector3
+  propRadius: number
+  engine: EngineSpec
   /**
    * Pendiente de sustentación (1/rad) y coeficiente de fuerza normal con el aire de
    * frente a la placa (90°). Dependen del alargamiento y de las placas o derivas de

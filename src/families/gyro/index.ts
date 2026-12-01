@@ -13,12 +13,21 @@
 import type { Family } from '../../core/family.ts'
 import { GYRO_AIRCRAFT } from './catalog.ts'
 import { GYRO_LIVERIES } from './liveries.ts'
+import { EXERCISES } from './school/exercises.ts'
 import { airframeById } from './sim/airframes.ts'
+import { PilotAssist } from './sim/assist.ts'
+import { Autogyro } from './sim/autogyro.ts'
+import { FLOAT_KITS } from './sim/floatKit.ts'
 
 export const GYRO: Family = {
   id: 'gyro',
   name: { es: 'Autogiros', en: 'Gyroplanes' },
+  noun: { es: { one: 'un autogiro', many: 'autogiros' }, en: { one: 'a gyrocopter', many: 'gyrocopters' } },
   aircraft: GYRO_AIRCRAFT,
   liveries: GYRO_LIVERIES,
   airframe: airframeById,
+  createFlight: () => new Autogyro(),
+  createAssist: () => new PilotAssist(),
+  exercises: EXERCISES,
+  floatKit: (id) => FLOAT_KITS[id],
 }

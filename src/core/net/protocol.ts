@@ -139,11 +139,11 @@ export interface StateMsg {
   q: [number, number, number, number]
   /** velocidad en ECEF (m/s) */
   v: [number, number, number]
-  /** normal del plano de puntas del rotor en ECEF */
+  /** normal del plano de puntas del rotor en ECEF (sin rotor, un planeador: la vertical del aparato) */
   n: [number, number, number]
-  /** buje respecto al CG, ejes cuerpo (m) */
+  /** buje respecto al CG, ejes cuerpo (m) (sin rotor: ceros) */
   hb: [number, number, number]
-  /** rpm de rotor y de motor */
+  /** rpm de rotor (sin rotor: 0) y de motor */
   rr: number
   er: number
   /** cabeza del rotor (cabeceo, alabeo), timón y rueda de morro (rad) */
@@ -163,6 +163,8 @@ export interface StateMsg {
   /** gas 0..1 y freno de ruedas 0..1, para las palancas de cabina (opcionales: clientes anteriores) */
   th?: number
   wb?: number
+  /** aerofrenos 0..1 (solo los aparatos que los llevan) */
+  ab?: number
 }
 
 export type ClientMsg =

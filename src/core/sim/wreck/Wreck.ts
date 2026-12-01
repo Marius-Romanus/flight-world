@@ -25,7 +25,7 @@
 
 import { Quaternion, Vector3 } from 'three'
 import type * as RapierNS from '@dimforge/rapier3d-compat'
-import { CG } from '../../../families/gyro/sim/autogyro.ts'
+import { MODEL_CG as CG } from '../airframe.ts'
 import { BLADE_ROOT, bladeCuts, bladeSides, GENERIC_WRECK, makeJointDefs, makePartDefs, podMassProperties, type JointDef, type PartDef, type WreckSpec } from './parts.ts'
 import { centroid, type PartShapes } from './shapes.ts'
 import { t, wreckLabel } from '../../i18n.ts'

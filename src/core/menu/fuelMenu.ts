@@ -86,6 +86,10 @@ export function refreshFuelMenu(s: Settings): void {
   if (!fuel) return
   const af = airframeOf(s.aircraft, s.floats)
   const fs = fuelSpec(af)
+  // (sin motor, un planeador: ni combustible ni fallos de motor que elegir)
+  $('fuelField').hidden = !af.engine
+  const failBox = $('failBox')
+  if (failBox) failBox.hidden = !af.engine
   if (document.activeElement !== fuel) fuel.value = String(s.fuelPct ?? 100)
   const sel = $<HTMLSelectElement>('failures')
   sel.value = s.failures ?? 'none'
@@ -107,7 +111,7 @@ export function refreshFuelMenu(s: Settings): void {
   const hopper = af.sprayer ? af.sprayer.load * af.sprayer.density : 0
   const mass = af.emptyMass + kg + PILOT_MASS + pax + hopper
   const over = mass - af.mtow
-  const hours = (l - fs.unusable) / Math.max(0.5, cruiseFlowLph(af.engine))
+  const hours = af.engine ? (l - fs.unusable) / Math.max(0.5, cruiseFlowLph(af.engine)) : 0
   const hh = Math.floor(hours)
   const mm = Math.round((hours - hh) * 60)
   const h = hh > 0 ? `${hh} h ${String(mm).padStart(2, '0')}` : `${mm} min`

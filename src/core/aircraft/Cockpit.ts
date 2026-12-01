@@ -32,7 +32,7 @@ import { t } from '../i18n.ts'
 import { PanelFace, type PanelAction } from './PanelFace.ts'
 import { VintagePanel } from './VintagePanel.ts'
 import { InstrumentBoard } from './panel/InstrumentBoard.ts'
-import { CG } from '../../families/gyro/sim/autogyro.ts'
+import { MODEL_CG as CG } from '../sim/airframe.ts'
 import type { Hud, HudData } from '../hud/Hud.ts'
 
 const DEG = Math.PI / 180

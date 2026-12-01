@@ -39,9 +39,11 @@ export const C = {
   windFrom: 44, windKt: 45, fuel: 46, fuelL: 47,
   // sonido
   power: 48, thrust: 49, tas: 50, rolling: 51, teeter: 52, rough: 53, firing: 54,
-  flags: 55,
+  // planeadores: palanca de aerofrenos y variómetro
+  airbrake: 55, vario: 56,
+  flags: 57,
 } as const
-export const NF = 56
+export const NF = 58
 /** canales Float64: tiempo de grabación, fecha simulada (ms) y posición ECEF */
 export const D = { t: 0, sim: 1, px: 2, py: 3, pz: 4 } as const
 export const ND = 5

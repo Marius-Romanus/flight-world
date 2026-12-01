@@ -5,7 +5,7 @@
 import { locale, t } from '../i18n.ts'
 import type { Settings } from '../config.ts'
 import type { FlightModel } from '../sim/flight.ts'
-import { glideFor } from '../../families/gyro/sim/glideData.ts'
+import { DEFAULT_GLIDE } from '../sim/glide.ts'
 import { cruiseFlowLph } from '../sim/fuel.ts'
 import type { GuideEmergency } from './Guide.ts'
 import { departureLitres } from '../menu/fuelMenu.ts'
@@ -13,6 +13,11 @@ import { departureLitres } from '../menu/fuelMenu.ts'
 /** Al salir (spawn): planta en marcha con los fallos del menú y el combustible elegido. */
 export function applyPowerplantSettings(ac: FlightModel, s: Settings, refuel: boolean): void {
   const pp = ac.pp
+  // (sin motor no hay combustible que gastar ni fallos que simular)
+  if (!ac.af.engine) {
+    pp.enabled = false
+    return
+  }
   pp.enabled = true
   pp.setMode(s.failures ?? 'none', Boolean(s.failRandom))
   if (refuel) {
@@ -37,6 +42,7 @@ export function powerplantFrame(ac: FlightModel, input: { throttle: number }): s
 
 /** Llave de contacto (tecla M o la llave del panel): devuelve el aviso que toca. */
 export function toggleEngine(ac: FlightModel): string {
+  if (!ac.af.engine) return t('toast.noEngine')
   if (ac.engineOn) {
     ac.engineOn = false
     return t('toast.engineOff')
@@ -80,10 +86,11 @@ export function powerplantHud(ac: FlightModel): {
 export function powerplantGuide(ac: FlightModel): GuideEmergency | null {
   const kind = ac.pp.emergency(ac)
   if (!kind) return null
-  const g = glideFor(ac.af)
+  const g = ac.glide ?? DEFAULT_GLIDE
   const best = kind === 'drill' ? g.best : g.bestOff
   const ratio = kind === 'drill' ? g.ratio : g.ratioOff
-  const min = Math.max(1, Math.round((ac.pp.usable / Math.max(0.5, cruiseFlowLph(ac.af.engine))) * 60))
+  const eng = ac.af.engine
+  const min = eng ? Math.max(1, Math.round((ac.pp.usable / Math.max(0.5, cruiseFlowLph(eng))) * 60)) : 0
   return {
     kind,
     vars: {

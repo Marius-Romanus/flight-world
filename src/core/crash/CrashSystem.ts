@@ -5,14 +5,12 @@
 // sonido y el estado del aparato (para cámara, sonido de motor/rotor y sombras).
 
 import { Box3, Color, Matrix4, Mesh, Quaternion, Raycaster, Sphere, Vector3, type BufferGeometry, type Camera, type DirectionalLight, type LightProbe, type Object3D, WebGLRenderTarget, type WebGLRenderer, type Scene } from 'three'
-import type { Autogyro } from '../../families/gyro/sim/autogyro.ts'
-import type { CrashInfo } from '../sim/flight.ts'
-import { propCoeffs } from '../../families/gyro/sim/airframes.ts'
-import { CG } from '../../families/gyro/sim/autogyro.ts'
+import type { CrashInfo, FlightModel } from '../sim/flight.ts'
+import { MODEL_CG as CG } from '../sim/airframe.ts'
 import { t } from '../i18n.ts'
 import { loadRapier, rapierReady, Wreck, WRECK_DT, type Impact } from '../sim/wreck/Wreck.ts'
 import { fallbackShapes } from '../sim/wreck/shapes.ts'
-import { GENERIC_WRECK, makePartDefs, type PartDef, type WreckSpec } from '../sim/wreck/parts.ts'
+import { GENERIC_WRECK, makePartDefs, type PartDef } from '../sim/wreck/parts.ts'
 import { WreckModel } from '../aircraft/WreckModel.ts'
 import type { AircraftView } from '../aircraft/AircraftView.ts'
 import { CrashFx } from '../fx/CrashFx.ts'
@@ -184,12 +182,13 @@ export class CrashSystem {
   // ---------------------------------------------------------------------------
   private probeFlip = 0
   /** Comprueba si el disco del rotor o los extremos del aparato tocan un obstáculo. */
-  probe(ac: Autogyro, world: CrashWorld, from: Pose | null = null): CrashInfo | null {
+  probe(ac: FlightModel, world: CrashWorld, from: Pose | null = null): CrashInfo | null {
     if (ac.onGround && ac.groundSpeed < 2) return null
+    const rotor = ac.rotor
     // cables de los tendidos: el movimiento del fotograma contra el disco, la hélice y la célula
     if (world.wiresNear) {
       const segs: number[] = []
-      world.wiresNear(ac.pos, ac.rotor.p.radius + 6 + ac.vel.length() * 0.05, segs)
+      world.wiresNear(ac.pos, (rotor ? rotor.p.radius : (ac.af.span ?? 8) / 2) + 6 + ac.vel.length() * 0.05, segs)
       const hit = segs.length ? wireStrike(ac, segs, from) : null
       if (hit) {
         const what = t('obj.wire')
@@ -200,8 +199,21 @@ export class CrashSystem {
       }
     }
     const pts: Vector3[] = []
+    if (!rotor || !ac.hubBody) {
+      // ala fija: morro, cola y el ala (puntas y medias alas) contra edificios y árboles
+      if (!world.obstacleAt) return null
+      const b2 = (ac.af.span ?? 8) / 2
+      for (const p of [new Vector3(2.4, -0.2, 0), new Vector3(-4.6, 0.6, 0), new Vector3(0, 0.6, b2), new Vector3(0, 0.6, -b2), new Vector3(0, 0.4, 0.5 * b2), new Vector3(0, 0.4, -0.5 * b2)]) {
+        const kind = world.obstacleAt(p.sub(CG).applyQuaternion(ac.quat).add(ac.pos))
+        if (kind) {
+          const what = t('obj.' + kind)
+          return { cause: 'obstacle', title: t('crash.collisionWith', { what }), detail: t('crash.obstacle.hit', { what, kmh: Math.round(ac.tas * 3.6) }) }
+        }
+      }
+      return null
+    }
     const hub = _v.copy(ac.hubBody).applyQuaternion(ac.quat).add(ac.pos)
-    const n = ac.rotor.normal
+    const n = rotor.normal
     const a = _v2.set(1, 0, 0).applyQuaternion(ac.quat)
     a.addScaledVector(n, -a.dot(n)).normalize()
     const b = new Vector3().crossVectors(n, a)
@@ -225,7 +237,7 @@ export class CrashSystem {
         }
       }
     }
-    if (world.raycast && ac.agl < 120 && ac.rotor.rpm > 60) {
+    if (world.raycast && ac.agl < 120 && rotor.rpm > 60) {
       // dos radios del disco por fotograma (alternando)
       this.probeFlip = (this.probeFlip + 1) % 2
       for (const s of this.probeFlip ? [1, -1] : []) {
@@ -242,7 +254,7 @@ export class CrashSystem {
     return null
   }
 
-  private obstacleInfo(ac: Autogyro, rotor: boolean): CrashInfo {
+  private obstacleInfo(ac: FlightModel, rotor: boolean): CrashInfo {
     return {
       cause: 'obstacle',
       title: t(rotor ? 'crash.bladesObstacle' : 'crash.obstacle.title'),
@@ -258,8 +270,13 @@ export class CrashSystem {
    * choque (para obstáculos: se rebobina al principio del fotograma, para que el
    * golpe ocurra de verdad en la simulación). Devuelve false si no hay física.
    */
-  begin(ac: Autogyro, view: AircraftView, world: CrashWorld, rho: number, wind: Vector3, from: AircraftState | null, extraBreak: string[] = []): boolean {
+  begin(ac: FlightModel, view: AircraftView, world: CrashWorld, rho: number, wind: Vector3, from: AircraftState | null, extraBreak: string[] = []): boolean {
     if (!this.ready || !ac.crash) return false
+    // (el despiece lo da el aparato: sin él, no hay física de restos)
+    const spec = ac.wreckSpec?.()
+    const rotor = ac.rotor
+    const eng = ac.af.engine
+    if (!spec || !rotor || !ac.hubBody || !eng) return false
     this.reset(false)
     this.prepare(view)
     this.world = world
@@ -275,7 +292,7 @@ export class CrashSystem {
     let shapes = this.model.shapes(view)
     if (!shapes) {
       const qi = st.quat.clone().invert()
-      shapes = fallbackShapes(ac.rotor.normal.clone().applyQuaternion(qi), new Vector3(1, 0, 0), 0, ac.noseSteer, ac.hubBody.clone().add(CG), wreckSpecOf(ac))
+      shapes = fallbackShapes(rotor.normal.clone().applyQuaternion(qi), new Vector3(1, 0, 0), 0, ac.noseSteer, ac.hubBody.clone().add(CG), spec)
     }
     const cause = ac.crash.cause
     const preBreak: string[] = [...extraBreak]
@@ -283,7 +300,7 @@ export class CrashSystem {
     if (cause === 'nose') preBreak.push('noseFork')
     if (cause === 'flapping') preBreak.push('rotor')
     const rpm2rad = (2 * Math.PI) / 60
-    const gear = ac.af.engine.gear
+    const gear = eng.gear
     const propOmega = (ac.engineRpm / gear) * rpm2rad
     const crankOmega = Math.max(50, ac.engineRpm * rpm2rad)
     this.engineOffT = 0.5
@@ -293,9 +310,9 @@ export class CrashSystem {
         quat: st.quat.clone(),
         vel: st.vel.clone(),
         omegaBody: st.omega.clone(),
-        rotorOmega: ac.rotor.omega,
+        rotorOmega: rotor.omega,
         propOmega: ac.engineOn || ac.engineRpm > 200 ? propOmega : 0,
-        propTorque: ac.engineOn ? Math.min(400 * (ac.af.engine.torquePeak / 128), (ac.enginePower / crankOmega) * gear) : 0,
+        propTorque: ac.engineOn ? Math.min(400 * (eng.torquePeak / 128), (ac.enginePower / crankOmega) * gear) : 0,
         mass: ac.mass,
         rho,
         wind,
@@ -303,7 +320,7 @@ export class CrashSystem {
         preBreak,
         rotorKick: cause === 'flapping',
         heightAt: local,
-        spec: wreckSpecOf(ac),
+        spec,
       })
     } catch (e) {
       console.warn('No se pudo crear la simulación del accidente:', e)
@@ -324,8 +341,8 @@ export class CrashSystem {
     this.still = 0
     this.timeScale = 1
     this.updateHint()
-    ;(ac.rotor as { thrust: number }).thrust = 0
-    ac.rotor.teeterHit = 0
+    rotor.thrust = 0
+    rotor.teeterHit = 0
     ac.warnings.length = 0
     return true
   }
@@ -464,7 +481,7 @@ export class CrashSystem {
   // ---------------------------------------------------------------------------
   // Cada fotograma
   // ---------------------------------------------------------------------------
-  update(dt: number, ac: Autogyro, camera: Camera): void {
+  update(dt: number, ac: FlightModel, camera: Camera): void {
     const w = this.wreck
     if (!w) return
     this.elapsed += dt
@@ -517,10 +534,13 @@ export class CrashSystem {
     ac.omega.copy(_v2).applyQuaternion(_q.clone().invert())
     // vueltas del rotor (para el sonido): las del disco si sigue en la cabeza; si
     // se ha soltado, el buje rueda por el suelo y sus "vueltas" no son las del rotor
-    ac.rotor.omega = w.jointIntact('rotor') ? w.rotorOmega() : ac.rotor.omega * Math.exp(-simDt * 1.5)
-    ;(ac.rotor as { thrust: number }).thrust = 0
+    const rotor = ac.rotor
+    if (rotor) {
+      rotor.omega = w.jointIntact('rotor') ? w.rotorOmega() : rotor.omega * Math.exp(-simDt * 1.5)
+      rotor.thrust = 0
+    }
     this.engineOffT -= simDt
-    ac.engineRpm = (w.propOmega() * ac.af.engine.gear * 60) / (2 * Math.PI)
+    ac.engineRpm = (w.propOmega() * (ac.af.engine?.gear ?? 1) * 60) / (2 * Math.PI)
     ac.enginePower = 0
     if (this.engineOffT <= 0) ac.engineOn = false
     ac.tas = ac.vel.length()
@@ -749,7 +769,7 @@ export class CrashSystem {
    * espuma sigan su curso): chapoteos, estela, rociones y el soplado del rotor sobre el agua.
    * `waterAt`: profundidad (0 en tierra); `surfaceAt`: altura de la superficie.
    */
-  updateWater(dt: number, ac: Autogyro, camera: Camera, flying: boolean, wind: Vector3, waterAt: ((x: number, z: number) => number) | null, surfaceAt: (x: number, z: number) => number | null): void {
+  updateWater(dt: number, ac: FlightModel, camera: Camera, flying: boolean, wind: Vector3, waterAt: ((x: number, z: number) => number) | null, surfaceAt: (x: number, z: number) => number | null): void {
     this.camPos.copy(camera.position)
     if (flying) this.waterFx.aircraft(dt, ac, waterAt, surfaceAt)
     this.waterFx.update(dt, wind)
@@ -827,22 +847,3 @@ function visibleChain(o: Object3D): boolean {
 }
 
 void _m
-
-/** Rotor y hélice del aparato para el despiece (el resto es el del genérico). */
-function wreckSpecOf(ac: Autogyro): WreckSpec {
-  const af = ac.af
-  const r = af.rotor
-  // masa de cada pala a partir de la inercia del rotor (pala uniforme: I = N·m·R²/3)
-  const bladeMass = (3 * r.inertia) / (r.blades * r.radius * r.radius)
-  return {
-    rotorR: r.radius,
-    blades: r.blades,
-    bladeMass: r.blades > 2 ? Math.min(60, bladeMass * 0.9) : GENERIC_WRECK.bladeMass,
-    rotorInertia: r.inertia,
-    rotorOmega0: ((af.rpmScale ?? 1) * 352 * 2 * Math.PI) / 60,
-    propBlades: af.propBlades ?? 3,
-    propR: af.propRadius,
-    propCp0: propCoeffs(af).cp0,
-    zones: af.wreck,
-  }
-}

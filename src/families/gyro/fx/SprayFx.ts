@@ -208,13 +208,15 @@ export class CropSprayer {
   }
 
   /** Aparato nuevo o salida otra vez: tolva cargada, paso cerrado, sin gotas en el aire. */
-  reset(spec: SprayerSpec | undefined, nozzles: Object3D[], ac: Autogyro): void {
+  reset(spec: SprayerSpec | undefined, nozzles: Object3D[], ac: Autogyro | null): void {
     this.spec = spec ?? null
     this.setNozzles(nozzles)
     this.on = false
     this.flow = 0
     this.litres = this.spec ? this.spec.load : 0
-    ac.setPayload(this.spec ? this.litres * this.spec.density : 0)
+    // (null: se vuela un aparato de otra familia; el botón, fuera)
+    if (ac) ac.setPayload(this.spec ? this.litres * this.spec.density : 0)
+    else this.btn.classList.add('hidden')
     this.age.fill(1)
     this.life.fill(1)
     this.geo.instanceCount = 0

@@ -23,6 +23,7 @@
     "fdm-test:all": "node tools/fdm-all.mjs",
     "crash-test": "node --experimental-strip-types tools/crash-test.ts && node --experimental-strip-types tools/crash-test-3blade.ts",
     "water-test": "node --experimental-strip-types tools/water-test.ts",
+    "glider-test": "node --experimental-strip-types tools/glider-validate.ts && node --experimental-strip-types tools/glider-launch.ts && node --experimental-strip-types tools/glider-thermal.ts",
     "weather-test": "node --experimental-strip-types tools/weather-test.ts",
     "wind-test": "node --experimental-strip-types tools/wind-test.ts",
     "mp-test": "node --experimental-strip-types tools/mp-test.ts",

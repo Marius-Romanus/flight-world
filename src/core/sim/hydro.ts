@@ -179,7 +179,7 @@ export function hullFor(af: AirframeBase): HullElement[] {
   const bellyY = bellies.length ? Math.min(...bellies.map((p) => p.y)) : wheelBottom + 0.3
   const halfW = sides.length ? Math.max(...sides.map((p) => Math.abs(p.z))) : 0.42
   // por detrás, hasta el motor (la hélice propulsora va justo detrás); en los tractores, hasta el mástil
-  const aftX = af.prop.x < af.cg.x ? af.prop.x + 0.35 : (af.hub ?? af.cg).x - 0.4
+  const aftX = af.prop && af.prop.x < af.cg.x ? af.prop.x + 0.35 : (af.hub ?? af.cg).x - 0.4
   const rr = Math.max(0.25, Math.min(0.5, halfW))
   const len = Math.max(0.5, noseX - rr - (aftX + rr))
   const n = Math.max(2, Math.round(len / (1.35 * rr)) + 1)

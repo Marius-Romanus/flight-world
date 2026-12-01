@@ -163,10 +163,10 @@ export class AircraftLights {
     }
   }
 
-  /** Coloca las luces en el modelo recién cargado (`scene`, hijo de `parent`). */
-  attach(parent: Object3D, scene: Object3D): void {
+  /** Coloca las luces en el modelo recién cargado (`scene`, hijo de `parent`). `none`: el aparato no lleva. */
+  attach(parent: Object3D, scene: Object3D, none = false): void {
     this.points.removeFromParent()
-    this.lamps = findLamps(scene)
+    this.lamps = none ? [] : findLamps(scene)
     const n = this.lamps.length
     const pos = new Float32Array(n * 3)
     this.lamps.forEach((l, i) => l.pos.toArray(pos, i * 3))

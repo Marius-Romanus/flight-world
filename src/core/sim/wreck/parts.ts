@@ -8,10 +8,22 @@
 // ballesta y botalón de aluminio.
 //
 // Coordenadas del modelo (igual que el GLB): x adelante, y arriba, z derecha,
-// origen en el origen del modelo (el CG está en `CG`, de autogyro.ts).
+// origen en el origen del modelo (el CG está en `MODEL_CG`, de sim/airframe.ts).
 
 import { Vector3 } from 'three'
-import { CG, GEOM } from '../../../families/gyro/sim/autogyro.ts'
+import { MODEL_CG as CG } from '../airframe.ts'
+
+/**
+ * Geometría de respaldo del despiece, para lo que el modelo 3D o la ficha no digan: buje, hélice y
+ * rueda de morro del tándem abierto genérico (las de su ficha, families/gyro/sim/airframes.ts).
+ */
+export const WRECK_GEOM = {
+  hub: new Vector3(-0.25, 1.7, 0),
+  prop: new Vector3(-1.5, 0.25, 0),
+  propRadius: 0.86,
+  noseWheel: new Vector3(1.6, -1.05, 0),
+}
+const GEOM = WRECK_GEOM
 
 /** Grupo rígido del modelo 3D del que sale la geometría de la pieza. */
 export type PartGroup = 'airframe' | 'rotor' | 'prop' | 'wheelL' | 'wheelR' | 'wheelN'

@@ -5,7 +5,7 @@
 import { locale, onLangChange, t } from '../i18n.ts'
 import type { Settings } from '../config.ts'
 import { aircraftById } from '../aircraft/catalog.ts'
-import { EXERCISES, type ExerciseDef } from '../../families/gyro/school/exercises.ts'
+import { exercisesOf, type ExerciseDef } from './exercise.ts'
 import { attemptsOf, bestScore, passed, removeLanding, saveSchool } from './history.ts'
 import { fmtScore, tv, type School } from './School.ts'
 
@@ -30,6 +30,8 @@ export function setupSchoolMenu(school: School, settings: Settings, inRoom: () =
   const render = (): void => {
     const d = school.data
     const ac = aircraftById(settings.aircraft).id
+    // (los ejercicios son los de la familia del aparato elegido)
+    const EXERCISES = exercisesOf(ac)
     const room = inRoom()
     const done = EXERCISES.filter((e) => passed(d, e.id, ac)).length
     const bests = EXERCISES.map((e) => bestScore(d, e.id, ac)).filter((b): b is number => b !== null)

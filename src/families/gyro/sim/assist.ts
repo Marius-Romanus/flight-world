@@ -26,18 +26,9 @@ export interface AssistInputs {
   analog: boolean
 }
 
-/** Velocidad del mando de gas con teclado (0..1 por segundo). */
-export const KEY_THROTTLE_RATE = 0.45
-
-/**
- * Velocidad de la palanca con teclado en función del tiempo que lleva pulsada
- * la tecla: toques cortos = ajuste fino; mantener = movimiento amplio y rápido
- * (necesario para la recogida). Recorrido completo −1..1 = 2.
- */
-export function keyPitchRate(holdTime: number): number {
-  const k = Math.min(1, holdTime / 0.7)
-  return 0.3 + 1.5 * k * k
-}
+// las velocidades del teclado son comunes a todas las familias (src/core/input/keyRates.ts): se reexportan
+// para quien ya las tomaba de aquí
+export { KEY_THROTTLE_RATE, keyPitchRate } from '../../../core/input/keyRates.ts'
 
 const _f = new Vector3()
 const _r = new Vector3()

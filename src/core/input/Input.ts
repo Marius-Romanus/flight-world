@@ -2,8 +2,8 @@
 // Qué tecla o botón hace cada cosa sale de bindings.ts (se cambia en Menú › Mandos); la lectura de
 // los mandos de juego, de pads.ts.
 
-import type { Controls } from '../../families/gyro/sim/autogyro.ts'
-import { KEY_THROTTLE_RATE, keyPitchRate } from '../../families/gyro/sim/assist.ts'
+import type { Controls } from '../sim/controls.ts'
+import { KEY_AIRBRAKE_RATE, KEY_THROTTLE_RATE, keyPitchRate } from './keyRates.ts'
 import type { Settings } from '../config.ts'
 import { CTL, initBindings, keyCtls, keysOf, type CtlId, type PressId } from './bindings.ts'
 import { readPads } from './pads.ts'
@@ -30,6 +30,7 @@ export interface InputSnapshot {
   parkBrake: boolean
   keyStick: number
   lever: number
+  airbrake: number
 }
 
 export class Input {
@@ -42,6 +43,14 @@ export class Input {
   throttle = 0
   trim = 0
   parkBrake = true
+  /** palanca de aerofrenos (planeadores): 0 dentro … 1 fuera del todo */
+  airbrake = 0
+  /**
+   * El aparato no tiene motor (un planeador): la palanca de gas del mando de juego y sus gatillos
+   * llevan los aerofrenos (palanca atrás = fuera), si no se les ha dado un eje propio.
+   */
+  leverIsAirbrake = false
+  private brakeLever = -1
   // ratón
   mouseStick = false
   /** con el ratón como palanca, la rueda mueve el gas en vez del zoom (botón central alterna) */
@@ -235,8 +244,8 @@ export class Input {
   }
 
   snapshot(): InputSnapshot {
-    const { pitch, roll, yaw, throttle, trim, parkBrake, keyStick, lever } = this
-    return { pitch, roll, yaw, throttle, trim, parkBrake, keyStick, lever }
+    const { pitch, roll, yaw, throttle, trim, parkBrake, keyStick, lever, airbrake } = this
+    return { pitch, roll, yaw, throttle, trim, parkBrake, keyStick, lever, airbrake }
   }
 
   restore(s: InputSnapshot): void {
@@ -306,6 +315,9 @@ export class Input {
     }
     // compensador
     this.trim = Math.max(-1, Math.min(1, this.trim + (v('trimUp') - v('trimDown')) * dt * TRIM_RATE))
+    // aerofrenos (planeadores): palanca que se queda donde se deja
+    this.airbrake = Math.max(0, Math.min(1, this.airbrake + (v('airbrakeOut') - v('airbrakeIn')) * KEY_AIRBRAKE_RATE * dt))
+    if (this.leverIsAirbrake) this.airbrake = Math.max(0, Math.min(1, this.airbrake - pt * PAD_THROTTLE_RATE * dt))
 
     // --- ratón como palanca ---
     if (this.mouseStick) {
@@ -349,6 +361,15 @@ export class Input {
       }
       act.set('throttle', at)
     }
+    // palanca de aerofrenos: con su eje o, en un aparato sin motor, con la de gas (atrás = fuera)
+    const aa = pf.axes.airbrake ?? (this.leverIsAirbrake && at !== undefined ? 1 - at : undefined)
+    if (aa !== undefined) {
+      if (this.brakeLever < 0 || Math.abs(aa - this.brakeLever) > 0.004) {
+        this.airbrake = aa
+        this.brakeLever = aa
+      }
+      if (pf.axes.airbrake !== undefined) act.set('airbrake', aa)
+    }
     const ab = pf.axes.brake ?? 0
     if (pf.axes.brake !== undefined) act.set('brake', ab)
     this.brake = Math.max(v('brakes'), ab)
@@ -373,6 +394,7 @@ export class Input {
     for (const id of Object.keys(pf.hold) as CtlId[]) if (CTL[id].kind === 'press') act.set(id, pf.hold[id]!)
     for (const c of this.keys) for (const id of keyCtls(c)) if (CTL[id].kind === 'press') act.set(id, 1)
     v('prerotator')
+    v('release')
     v('ptt')
 
     // --- mandos de realidad virtual: igual que el mando de consola ---
@@ -404,6 +426,8 @@ export class Input {
     ctl.trim = this.trim
     ctl.prerotator = ctl.prerotator || (act.get('prerotator') ?? 0) > 0.5
     ctl.wheelBrake = Math.max(ctl.wheelBrake, this.brake, this.parkBrake ? 1 : 0)
+    ctl.airbrake = this.airbrake
+    ctl.release = (act.get('release') ?? 0) > 0.5
   }
 }
 
