@@ -1,26 +1,50 @@
-# Publica una versión nueva: compila en GitHub el instalador de Windows y los paquetes de Linux
-# (AppImage, .deb y .rpm) y crea la release con ellos y el latest.json que usan las apps
+# Compila una versión de un juego (una edición de src/editions.ts) y la publica: el instalador de
+# Windows, los paquetes de Linux (AppImage, .deb y .rpm) y el latest.json que usan las apps
 # instaladas para actualizarse solas.
 #
+# El código de todos los juegos vive aquí (flight-world), pero cada juego tiene su repositorio con
+# su página y sus versiones (Marius-Romanus/autogiro…). Este flujo no se lanza solo: lo llama el
+# flujo «Publicar versión» del repositorio de cada juego, y la release se publica ALLÍ (dentro de
+# un flujo llamado, el repositorio y el permiso de escritura son los del que llama).
+#
 # No hace falta tocar nada aquí: `npm run release -- "novedad 1" "novedad 2"` (tools/release.mjs)
-# sube la versión, crea la etiqueta vX.Y.Z y la empuja; eso lanza este flujo.
-# Necesita el secreto TAURI_SIGNING_PRIVATE_KEY (clave privada de ~/.tauri/autogiro-updater.key).
+# sube la versión, crea la etiqueta vX.Y.Z en este repositorio y lanza el flujo de cada juego.
+# El secreto TAURI_SIGNING_PRIVATE_KEY (clave privada de ~/.tauri/autogiro-updater.key) lo pone
+# el repositorio del juego.
 #
 # Windows y Linux se compilan a la vez; la release se publica cuando acaban los dos. Si falla
 # solo Linux, se publica igualmente con lo de Windows (las copias de Linux no se actualizan
 # hasta la versión siguiente); si falla Windows, no se publica nada.
+#
+# Si este repositorio dejara de ser público, los `actions/checkout` de abajo necesitarían una
+# llave de acceso (hoy no hace falta ninguna).
 
-name: Publicar versión
+name: Compilar y publicar una edición
 
 on:
-  push:
-    tags: ['v*']
+  workflow_call:
+    inputs:
+      edition:
+        description: Edición del juego (src/editions.ts)
+        type: string
+        required: true
+      ref:
+        description: Etiqueta de flight-world que se compila (vX.Y.Z)
+        type: string
+        required: true
+      draft:
+        description: Prueba, publica un borrador que no ve nadie y no toca la última versión
+        type: boolean
+        default: false
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: true
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.repository }}-${{ inputs.ref }}
 
 jobs:
   windows:
@@ -29,6 +53,9 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
+        with:
+          repository: Marius-Romanus/flight-world
+          ref: ${{ inputs.ref }}
 
       - uses: actions/setup-node@v5
         with:
@@ -45,6 +72,7 @@ jobs:
 
       - name: Compilar el juego y el instalador
         env:
+          VITE_EDITION: ${{ inputs.edition }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         run: npx tauri build --ci --config src-tauri/tauri.release.conf.json
@@ -52,7 +80,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: src-tauri/target/release/bundle/nsis/Autogiro_*-setup.exe*
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe*
           if-no-files-found: error
           retention-days: 7
 
@@ -64,6 +92,9 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
+        with:
+          repository: Marius-Romanus/flight-world
+          ref: ${{ inputs.ref }}
 
       - name: Bibliotecas de WebKitGTK y GStreamer
         run: |
@@ -87,6 +118,7 @@ jobs:
 
       - name: Compilar el juego y los paquetes
         env:
+          VITE_EDITION: ${{ inputs.edition }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         run: npx tauri build --ci --config src-tauri/tauri.release.conf.json
@@ -95,9 +127,9 @@ jobs:
         with:
           name: linux
           path: |
-            src-tauri/target/release/bundle/appimage/Autogiro_*.AppImage*
-            src-tauri/target/release/bundle/deb/Autogiro_*.deb*
-            src-tauri/target/release/bundle/rpm/Autogiro-*.rpm*
+            src-tauri/target/release/bundle/appimage/*.AppImage*
+            src-tauri/target/release/bundle/deb/*.deb*
+            src-tauri/target/release/bundle/rpm/*.rpm*
           if-no-files-found: error
           retention-days: 7
 
@@ -108,13 +140,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      TAG: ${{ github.ref_name }}
+      TAG: ${{ inputs.ref }}
+      DRAFT: ${{ inputs.draft && '1' || '' }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          repository: Marius-Romanus/flight-world
+          ref: ${{ inputs.ref }}
 
       - name: Notas de la versión (mensaje de la etiqueta)
         run: |
-          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG" || true
           git tag -l --format='%(contents)' "$TAG" > release-notes.md
           cat release-notes.md
 

@@ -1,4 +1,4 @@
-// Último paso de .github/workflows/release.yml (corre en GitHub, no en local):
+// Último paso de .github/workflows/build-edition.yml (corre en GitHub, no en local):
 // sube a la release de la etiqueta lo que han compilado los trabajos de Windows y Linux, con
 // nombres fijos (Autogiro-Setup.exe, Autogiro-Linux.AppImage/.deb/.rpm, para que
 // .../releases/latest/download/<nombre> sea un enlace permanente a la última versión), y el
@@ -6,7 +6,10 @@
 //
 //   node tools/publish-release.mjs <carpeta>   (la de actions/download-artifact: windows/, linux/)
 //
-// Variables: TAG (vX.Y.Z), GITHUB_REPOSITORY (dueño/repo), GH_TOKEN. Notas en release-notes.md.
+// Variables: TAG (vX.Y.Z), GITHUB_REPOSITORY (dueño/repo del JUEGO, que es donde se publica: el
+// código está en flight-world y la etiqueta se crea allí al publicar), GH_TOKEN. Notas en
+// release-notes.md. Con DRAFT=1 es una prueba: publica un borrador «prueba-vX.Y.Z» que no ve
+// nadie y no toca la última versión.
 // Sin el instalador de Windows no publica nada; sin los paquetes de Linux publica solo Windows.
 
 import { copyFileSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
@@ -14,9 +17,14 @@ import { basename, join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
-const tag = process.env.TAG
+/** nombre del juego tal como lo pone Tauri a los paquetes */
+const product = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8')).productName
+const draft = process.env.DRAFT === '1'
 const repo = process.env.GITHUB_REPOSITORY
-if (tag !== `v${version}`) throw new Error(`La etiqueta ${tag} no coincide con la versión de package.json (${version})`)
+if (!repo) throw new Error('Falta GITHUB_REPOSITORY (el repositorio del juego)')
+if (!draft && process.env.TAG !== `v${version}`)
+  throw new Error(`La etiqueta ${process.env.TAG} no coincide con la versión de package.json (${version})`)
+const tag = draft ? `prueba-v${version}` : process.env.TAG
 
 const root = process.argv[2] ?? 'bundles'
 const files = existsSync(root) ? readdirSync(root, { recursive: true }).map((f) => join(root, String(f))) : []
@@ -29,11 +37,11 @@ function built(name) {
 
 /** [plataformas de latest.json, archivo compilado, nombre fijo en la release] */
 const packages = [
-  [['windows-x86_64'], built(`Autogiro_${version}_x64-setup.exe`), 'Autogiro-Setup.exe'],
+  [['windows-x86_64'], built(`${product}_${version}_x64-setup.exe`), `${product}-Setup.exe`],
   // el AppImage también es lo que reciben las instalaciones de Linux sin tipo conocido
-  [['linux-x86_64', 'linux-x86_64-appimage'], built(`Autogiro_${version}_amd64.AppImage`), 'Autogiro-Linux.AppImage'],
-  [['linux-x86_64-deb'], built(`Autogiro_${version}_amd64.deb`), 'Autogiro-Linux.deb'],
-  [['linux-x86_64-rpm'], built(`Autogiro-${version}-1.x86_64.rpm`), 'Autogiro-Linux.rpm'],
+  [['linux-x86_64', 'linux-x86_64-appimage'], built(`${product}_${version}_amd64.AppImage`), `${product}-Linux.AppImage`],
+  [['linux-x86_64-deb'], built(`${product}_${version}_amd64.deb`), `${product}-Linux.deb`],
+  [['linux-x86_64-rpm'], built(`${product}-${version}-1.x86_64.rpm`), `${product}-Linux.rpm`],
 ]
 for (const [, file, name] of packages) {
   if (!file && name.endsWith('.exe')) throw new Error(`No encuentro el instalador de Windows ni su .sig en ${root}`)
@@ -57,10 +65,10 @@ for (const [keys, file, name] of ready) {
 }
 writeFileSync('latest.json', JSON.stringify({ version, notes, pub_date: new Date().toISOString(), platforms }, null, 2))
 
-const exe = 'Autogiro-Setup.exe'
-const appimage = 'Autogiro-Linux.AppImage'
-const deb = 'Autogiro-Linux.deb'
-const rpm = 'Autogiro-Linux.rpm'
+const exe = `${product}-Setup.exe`
+const appimage = `${product}-Linux.AppImage`
+const deb = `${product}-Linux.deb`
+const rpm = `${product}-Linux.rpm`
 const has = (name) => name in mb
 const others = (es) =>
   [has(deb) && `[.deb](${download(deb)}) (Ubuntu, Debian, Mint…)`, has(rpm) && `[.rpm](${download(rpm)}) (Fedora, openSUSE…)`]
@@ -70,7 +78,7 @@ const others = (es) =>
 const linuxEs = !has(appimage)
   ? ''
   : `
-### [🐧 Autogiro para Linux · for Linux](${download(appimage)})
+### [🐧 ${product} para Linux · for Linux](${download(appimage)})
 
 AppImage de ${mb[appimage]} MB para cualquier Linux de 64 bits reciente (Ubuntu 22.04, Debian 12, Fedora 36 o más nuevos): descárgalo, dale permiso de ejecución (*clic derecho → Propiedades → Permitir ejecutar como programa*, o \`chmod +x ${appimage}\`) y ábrelo con doble clic. Se actualiza solo.${others(true) ? `\nTambién en paquete ${others(true)}, que piden tu contraseña al instalarse y al actualizarse.` : ''}
 `
@@ -84,7 +92,7 @@ const body = `${notes || 'Mejoras y correcciones.'}
 
 ## Descargar · Download
 
-### [⬇️ Autogiro para Windows · for Windows](${download(exe)})
+### [⬇️ ${product} para Windows · for Windows](${download(exe)})
 
 Instalador de ${mb[exe]} MB para Windows 10 y 11, sin permisos de administrador. El juego está en español e inglés. Necesita Internet (el paisaje se descarga en directo) y va mejor con una tarjeta gráfica dedicada.
 
@@ -108,18 +116,25 @@ ${linuxEn}
 writeFileSync('release-body.md', body)
 
 const assets = [...ready.map(([, , name]) => name), 'latest.json']
-const gh = (...args) => execFileSync('gh', args, { stdio: 'inherit' })
+// siempre con --repo: la carpeta es una copia de flight-world, y la release va al repositorio del juego
+const gh = (...args) => execFileSync('gh', [...args, '--repo', repo], { stdio: 'inherit' })
 let exists = true
 try {
-  execFileSync('gh', ['release', 'view', tag], { stdio: 'ignore' })
+  execFileSync('gh', ['release', 'view', tag, '--repo', repo], { stdio: 'ignore' })
 } catch {
   exists = false
 }
-if (exists) {
+const title = `${product} ${version}`
+if (draft) {
+  // prueba: un borrador aparte, que se rehace entero cada vez (nunca es la última versión)
+  if (exists) gh('release', 'delete', tag, '--yes')
+  gh('release', 'create', tag, ...assets, '--title', `PRUEBA · ${title}`, '--notes-file', 'release-body.md', '--draft')
+} else if (exists) {
   // volver a lanzar el flujo sobre la misma etiqueta: se reemplazan los archivos
-  gh('release', 'edit', tag, '--title', `Autogiro ${version}`, '--notes-file', 'release-body.md', '--latest')
+  gh('release', 'edit', tag, '--title', title, '--notes-file', 'release-body.md', '--latest')
   gh('release', 'upload', tag, ...assets, '--clobber')
 } else {
-  gh('release', 'create', tag, ...assets, '--title', `Autogiro ${version}`, '--notes-file', 'release-body.md', '--latest', '--verify-tag')
+  // la etiqueta se crea aquí, en el repositorio del juego (la del código está en flight-world)
+  gh('release', 'create', tag, ...assets, '--title', title, '--notes-file', 'release-body.md', '--latest')
 }
-console.log(`Publicada: https://github.com/${repo}/releases/tag/${tag}`)
+console.log(`${draft ? 'Borrador de prueba' : 'Publicada'}: https://github.com/${repo}/releases/tag/${tag}`)

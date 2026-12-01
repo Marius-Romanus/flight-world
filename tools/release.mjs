@@ -12,13 +12,17 @@
 //
 // Cada texto es una línea de las novedades (salen en la página de la release y en el aviso de
 // actualización de la app). Comprueba que el proyecto compila, sube la versión en package.json y
-// en src-tauri, hace el commit con todo lo pendiente, crea la etiqueta vX.Y.Z y la sube a GitHub.
-// Desde ahí .github/workflows/release.yml compila el instalador de Windows y los paquetes de Linux
-// y publica la release (~10-15 min).
+// en src-tauri, hace el commit con todo lo pendiente, crea la etiqueta vX.Y.Z y la sube a GitHub
+// (a este repositorio, flight-world, que es el del código). Después lanza en el repositorio de cada
+// juego su flujo «Publicar versión», que con .github/workflows/build-edition.yml compila el instalador
+// de Windows y los paquetes de Linux y publica la release en la página de ese juego (~10-15 min).
 
 import { execFileSync, execSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline/promises'
+
+/** Los juegos que tienen instalador: cada uno se compila y se publica en su repositorio (su página). */
+const GAMES = [{ name: 'Autogiro', repo: 'Marius-Romanus/autogiro' }]
 
 const args = process.argv.slice(2)
 let bump = null
@@ -194,11 +198,24 @@ try {
   fail('No se pudo subir a GitHub. ¿Hay Internet? Si sigue fallando, puede que haya caducado la sesión de GitHub: mira «Si algo sale mal» en COMO-PUBLICAR.md.')
 }
 
-const actions = `https://github.com/${repo}/actions`
+// --- instaladores: los compila y los publica el repositorio de cada juego -----------------
+let pending = false
+for (const game of GAMES) {
+  try {
+    execFileSync('gh', ['workflow', 'run', 'release.yml', '--repo', game.repo, '-f', `ref=${tag}`], { stdio: 'inherit' })
+  } catch {
+    pending = true
+    console.error(`
+⚠  La versión ${next} está subida, pero no se pudo lanzar la compilación de ${game.name}. Lánzala a mano:
+     gh workflow run release.yml --repo ${game.repo} -f ref=${tag}
+   o en https://github.com/${game.repo}/actions → «Publicar versión» → Run workflow, escribiendo ${tag}.`)
+  }
+}
+
+const actions = `https://github.com/${GAMES[0].repo}/actions`
 console.log(`
-✔ ¡Versión ${next} enviada! GitHub está preparando los instaladores de Windows y Linux (unos 15 minutos).
-    Cómo va:            ${actions}
-    Cuando esté lista:  https://github.com/${repo}/releases/tag/${tag}
+✔ ¡Versión ${next} enviada!${pending ? '' : ' GitHub está preparando los instaladores de Windows y Linux (unos 15 minutos).'}
+${GAMES.map((g) => `    ${g.name} · cómo va:            https://github.com/${g.repo}/actions\n    ${g.name} · cuando esté lista:  https://github.com/${g.repo}/releases/tag/${tag}`).join('\n')}
   Los que ya lo tengan instalado verán el aviso de actualización la próxima vez que abran el juego.
 `)
 if (interactive) {
