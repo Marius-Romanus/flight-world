@@ -61,7 +61,7 @@ necesita además Rust. Para probar cambios no hace falta: con el navegador basta
 - Si tocas los **accidentes**: `npm run crash-test`.
 - Si tocas el **multijugador**: `npm run mp-test`.
 - Los textos que ve el jugador van **en español y en inglés** (`src/core/i18n.ts`).
-- El código y los comentarios van en español, como el resto del proyecto.
+- Los comentarios van en español, como el resto del proyecto; los nombres del código (variables, funciones, tipos), en inglés.
 - Una captura o un vídeo si el cambio se ve.
 
 ### Licencia
@@ -81,7 +81,7 @@ For code changes, please open an issue first for anything big. To run it you nee
 `npm install`, then `npm run dev` and open <http://localhost:5173>. Before a pull request, run
 `npm run typecheck` (plus `npm run fdm-test:all` for flight physics, `npm run crash-test` for crashes and
 `npm run mp-test` for multiplayer), and add any player-facing text in both Spanish and English
-(`src/core/i18n.ts`). Code comments are in Spanish. Shared code lives in `src/core/` and each aircraft family
+(`src/core/i18n.ts`). Code comments are in Spanish; identifiers (variables, functions, types) are in English. Shared code lives in `src/core/` and each aircraft family
 (`gyro`, `glider`, `ultralight`) in `src/families/<family>/`; the core never imports from a family
 (`npm run typecheck` checks it).
 
