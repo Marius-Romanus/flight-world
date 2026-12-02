@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Icono del juego Planeador (fuente de `npx tauri icon`, aún sin generar): mismo estilo «Pista» que el
+       de Autogiro (src-tauri/icons/app-icon.svg), cartel de posición amarillo sobre negro, con un
+       planeador biplaza de perfil (ASK 21). Elegido por el autor el 2-12-2026: todos los juegos con
+       el mismo estilo y de perfil. -->
+  <rect x="16" y="16" width="992" height="992" fill="#0d0d0d"/>
+  <rect x="70" y="70" width="884" height="884" fill="none" stroke="#f6c400" stroke-width="44"/>
+  <g transform="translate(512 512) scale(0.84) translate(-548 -496)" fill="#f6c400" stroke="#f6c400" stroke-linecap="square" stroke-linejoin="miter">
+  <path stroke="none" d="M92 584 C150 548 230 508 330 498 C400 492 470 488 520 494 C560 500 590 520 630 536 L900 522 L900 552 L640 584 C590 592 560 616 520 634 C420 652 250 650 170 628 C130 616 100 600 92 584 Z"/>
+  <path d="M176 568 C220 534 280 516 340 512 C380 510 420 510 448 514 L448 548 C360 548 260 556 176 568 Z" fill="#0d0d0d" stroke="none"/>
+  <path d="M322 510 L322 556" stroke-width="12" fill="none" stroke-linecap="butt"/>
+  <path d="M466 554 C504 542 584 544 644 560 C584 566 504 566 466 554 Z" fill="#0d0d0d" stroke="none"/>
+  <path stroke-width="10" d="M838 526 L872 318 L946 318 L946 552 Z"/>
+  <path d="M846 308 L990 308" stroke-width="28" fill="none"/>
+  <circle cx="470" cy="648" r="38" stroke="none"/>
+  <circle cx="196" cy="646" r="22" stroke="none"/>
+  <circle cx="912" cy="562" r="15" stroke="none"/>
+  </g>
+</svg>
