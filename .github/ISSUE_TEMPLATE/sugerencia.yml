@@ -1,26 +1,32 @@
-name: "💡 Sugerencia · Suggestion"
-description: "Un autogiro, un sitio, algo de la física o del juego que mejorarías. · An aircraft, a place, physics or anything you'd improve."
+name: "💡 Propuesta para el código · Code proposal"
+description: "Un cambio en el núcleo o en una familia de aparatos, una herramienta, una prueba… · A change to the core or an aircraft family, a tool, a test…"
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Mira antes si alguien lo ha pedido ya en los [issues abiertos](https://github.com/Marius-Romanus/autogiro/issues?q=is%3Aissue+label%3Aenhancement): si es así, deja un 👍 allí.
+        Para hablar de un cambio antes de ponerse con él. **Lo que quieras pedir como jugador** (un aparato,
+        un sitio, algo del manejo) va en la página del juego: [Autogiro](https://github.com/Marius-Romanus/autogiro/issues/new/choose).
+        Mira antes los [issues abiertos](https://github.com/Marius-Romanus/flight-world/issues?q=is%3Aissue+label%3Aenhancement):
+        si alguien ya lo ha propuesto, deja un 👍 allí.
 
-        *You can write in English.*
+        *To discuss a change before working on it; player requests go to the game's page. You can write in English.*
 
   - type: dropdown
-    id: tipo
+    id: area
     attributes:
-      label: "Sobre qué es · What is it about"
+      label: "Dónde cae · Area"
+      description: "Lo del núcleo cambia todos los juegos a la vez. · Core changes affect every game."
       options:
-        - "Un autogiro nuevo · A new aircraft"
-        - "Un aeródromo o un sitio · An airfield or a place"
-        - "Física o manejo · Flight physics or handling"
-        - "Escenario, gráficos o tráfico · Scenery, graphics or traffic"
-        - "Mandos · Controls"
-        - "Menú o interfaz · Menu or interface"
-        - "Multijugador · Multiplayer"
+        - "Núcleo: mundo, relieve, edificios, agua · Core: world, terrain, buildings, water"
+        - "Núcleo: gráficos, cielo y tiempo · Core: graphics, sky and weather"
+        - "Núcleo: tráfico · Core: traffic"
+        - "Núcleo: multijugador y red · Core: multiplayer and network"
+        - "Núcleo: menús, mandos, escuela, realidad virtual · Core: menus, controls, school, VR"
+        - "Familia de autogiros (src/families/gyro) · Gyroplane family"
+        - "Familia de planeadores (src/families/glider) · Glider family"
+        - "Una familia o un juego nuevo · A new family or game"
+        - "Herramientas, pruebas, compilación o app de escritorio · Tools, tests, build or desktop app"
         - "Otra cosa · Something else"
     validations:
       required: true
@@ -28,20 +34,19 @@ body:
   - type: textarea
     id: idea
     attributes:
-      label: "Qué propones · Your idea"
+      label: "Qué propones · Your proposal"
       description: "Qué cambiarías o añadirías, y para qué. · What you'd change or add, and why."
     validations:
       required: true
 
-  - type: input
-    id: coordenadas
+  - type: textarea
+    id: como
     attributes:
-      label: "Coordenadas · Coordinates"
-      description: "Si es un sitio concreto. Salen en la barra de arriba mientras vuelas. · If it's about a specific place."
-      placeholder: "40.2350° -4.0280°"
+      label: "Cómo lo harías · How you'd do it"
+      description: "Si ya lo tienes pensado: qué archivos tocaría, qué pruebas lo comprueban. · Files involved, tests that check it."
 
   - type: textarea
     id: referencias
     attributes:
-      label: "Fotos, datos o enlaces · Photos, data or links"
-      description: "Para un autogiro o para la física, lo que más ayuda son el manual del aparato, fichas técnicas, fotos desde varios ángulos o vídeos de vuelo. · For aircraft or physics: manuals, spec sheets, photos, flight videos."
+      label: "Datos, fuentes o enlaces · Data, sources or links"
+      description: "Para la física, la fuente de cada cifra (manual, ficha técnica, artículo). · For physics, the source of every figure."

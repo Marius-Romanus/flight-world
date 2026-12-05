@@ -2,30 +2,31 @@
 
 **Español** · [English](#contributing)
 
-Gracias por querer echar una mano. Autogiro es un proyecto personal, pero cualquier aviso o idea
-ayuda a que vuele mejor.
+Gracias por querer echar una mano. Flight World es un proyecto personal, pero cualquier aviso o idea
+ayuda a que sus juegos vuelen mejor.
 
-## Avisar de un fallo
+## Si juegas
 
-Abre un issue con la plantilla [**Algo no funciona**](https://github.com/Marius-Romanus/autogiro/issues/new/choose).
-Lo que más ayuda:
+Los fallos y las sugerencias de un juego van en su página, con sus plantillas: piden la versión, las
+coordenadas y lo demás que hace falta para encontrarlo.
 
-- La **versión** (abajo a la derecha del menú, tecla Esc).
-- Las **coordenadas** de la barra de arriba, para ir justo a ese sitio.
-- Una **captura o vídeo** con esa barra a la vista: ya lleva coordenadas, altitud y FPS.
-- Los **pasos** para que vuelva a pasar.
+- [**Autogiro**](https://github.com/Marius-Romanus/autogiro/issues/new/choose)
 
-## Proponer algo
+Si es sobre un aparato o sobre la física, lo que más vale son datos reales: el manual del aparato,
+fichas técnicas, fotos desde varios ángulos o vídeos de vuelo. Las prestaciones de cada aparato se
+contrastan con datos reales, así que una idea con fuente llega antes.
 
-Usa la plantilla [**Sugerencia**](https://github.com/Marius-Romanus/autogiro/issues/new/choose). Si es
-sobre un autogiro o sobre la física, lo que más vale son datos reales: el manual del aparato, fichas
-técnicas, fotos desde varios ángulos o vídeos de vuelo. Las prestaciones de cada aparato se contrastan
-con datos reales, así que una idea con fuente llega antes.
+## Avisar de un fallo en el código
+
+Si falla al arrancarlo desde aquí, al compilarlo o en las pruebas, abre un issue en este repositorio
+con la plantilla [**Fallo en el código**](https://github.com/Marius-Romanus/flight-world/issues/new/choose):
+el commit, el juego (edición), cómo lo arrancas y lo que sale en la consola.
 
 ## Cambiar el código
 
-Antes de ponerte con algo grande, **abre un issue para hablarlo**: así no trabajas en algo que choque
-con lo que ya está en marcha. Los arreglos pequeños puedes mandarlos directamente.
+Antes de ponerte con algo grande, **abre un issue para hablarlo** con la plantilla
+[**Propuesta para el código**](https://github.com/Marius-Romanus/flight-world/issues/new/choose): así no
+trabajas en algo que choque con lo que ya está en marcha. Los arreglos pequeños puedes mandarlos directamente.
 
 ### Arrancarlo
 
@@ -73,9 +74,10 @@ aceptas que tu aportación se publique con esa misma licencia.
 
 # Contributing
 
-Thanks for wanting to help! Bug reports and suggestions are welcome in English too: use the
-[issue templates](https://github.com/Marius-Romanus/autogiro/issues/new/choose). The most useful details
-are the game version (bottom right of the menu), the coordinates from the top bar, and a screenshot or video.
+Thanks for wanting to help! Bug reports and suggestions are welcome in English too. If you play, use
+the game's own templates ([Autogiro](https://github.com/Marius-Romanus/autogiro/issues/new/choose)); this
+repository's [templates](https://github.com/Marius-Romanus/flight-world/issues/new/choose) are for the
+code: bugs when running from source, building or testing, and proposals for changes.
 
 For code changes, please open an issue first for anything big. To run it you need Node.js 24+:
 `npm install`, then `npm run dev` and open <http://localhost:5173>. Before a pull request, run

@@ -1,8 +1,10 @@
+# Aquí van los avisos del código; los de quien juega van a la página de cada juego.
+# (Planeador tendrá aquí su enlace cuando su página sea pública.)
 blank_issues_enabled: true
 contact_links:
+  - name: "🛩️ Juegas a Autogiro · You play Autogiro"
+    url: https://github.com/Marius-Romanus/autogiro/issues/new/choose
+    about: "Los fallos y las sugerencias del juego van en su página. · Game bugs and suggestions go to the game's page."
   - name: "🔒 Fallo de seguridad · Security issue"
     url: https://github.com/Marius-Romanus/autogiro/security/advisories/new
     about: "Avísalo en privado, no en un issue público. · Report it privately, not in a public issue."
-  - name: "📥 Descargar la última versión · Download the latest version"
-    url: https://github.com/Marius-Romanus/autogiro/releases/latest
-    about: "Comprueba que el fallo sigue en la última versión. · Check the bug is still there in the latest version."
