@@ -1,7 +1,8 @@
 <!doctype html>
-<!-- Cabecera del README del juego (en su repositorio, Marius-Romanus/autogiro: docs/img/cabecera.png y cabecera-en.png con #en), estilo «Pista».
-     Se abre en Chrome a 1600×440 con ?fondo=<captura 16:9> y se guarda la captura de la página
-     (DESARROLLO.md, «README»). -->
+<!-- Cabecera del README de cada juego (en su repositorio, p. ej. Marius-Romanus/autogiro: docs/img/cabecera.png y
+     cabecera-<idioma>.png con #en, #pt, #it, #fr o #de), estilo «Pista».
+     Se abre en Chrome a 1600×440 con ?fondo=<captura 16:9> (y ?juego=planeador para Planeador; sin él, Autogiro)
+     y se guarda la captura de la página (DESARROLLO.md, «README»). -->
 <html>
 <head>
 <meta charset="utf-8" />
@@ -39,8 +40,8 @@
   <div class="photo"></div>
   <div class="txt">
     <div class="row">
-      <img src="../src-tauri/icons/app-icon.svg" alt="" />
-      <h1 class="word">AUTOGIRO</h1>
+      <img id="icon" src="../src-tauri/icons/app-icon.svg" alt="" />
+      <h1 class="word" id="word">AUTOGIRO</h1>
     </div>
     <div><span class="tag" id="tag"></span></div>
     <div class="chips" id="chips"></div>
@@ -48,13 +49,57 @@
   <div class="bar"></div>
 </div>
 <script>
-  const en = location.hash === '#en'
   const fondo = new URLSearchParams(location.search).get('fondo')
   if (fondo) document.querySelector('.photo').style.setProperty('--fondo', 'url(' + JSON.stringify(fondo) + ')')
-  document.getElementById('tag').textContent = en ? 'Fly a gyrocopter over the real world' : 'Vuela un autogiro sobre el mundo real'
-  const chips = en
-    ? ['Real physics', '21 gyrocopters', 'The whole planet', 'Multiplayer', 'Virtual reality']
-    : ['Física real', '21 autogiros', 'Todo el planeta', 'Multijugador', 'Realidad virtual']
+  const JUEGOS = {
+    autogiro: {
+      icon: '../src-tauri/icons/app-icon.svg',
+      word: 'AUTOGIRO',
+      tag: [
+        'Vuela un autogiro sobre el mundo real',
+        'Fly a gyrocopter over the real world',
+        'Pilota um autogiro sobre o mundo real',
+        'Pilota un autogiro sul mondo reale',
+        'Pilotez un autogire au-dessus du monde réel',
+        'Flieg einen Tragschrauber über der echten Welt',
+      ],
+      chips: [
+        ['Física real', '21 autogiros', 'Todo el planeta', 'Multijugador', 'Realidad virtual'],
+        ['Real physics', '21 gyrocopters', 'The whole planet', 'Multiplayer', 'Virtual reality'],
+        ['Física real', '21 autogiros', 'O planeta inteiro', 'Multijogador', 'Realidade virtual'],
+        ['Fisica reale', '21 autogiri', 'Tutto il pianeta', 'Multigiocatore', 'Realtà virtuale'],
+        ['Physique réelle', '21 autogires', 'La planète entière', 'Multijoueur', 'Réalité virtuelle'],
+        ['Echte Physik', '21 Tragschrauber', 'Der ganze Planet', 'Mehrspieler', 'Virtuelle Realität'],
+      ],
+    },
+    planeador: {
+      icon: '../src-tauri/icons/planeador/app-icon.svg',
+      word: 'PLANEADOR',
+      tag: [
+        'Vuela un planeador sobre el mundo real',
+        'Fly a glider over the real world',
+        'Pilota um planador sobre o mundo real',
+        'Pilota un aliante sul mondo reale',
+        'Pilotez un planeur au-dessus du monde réel',
+        'Flieg ein Segelflugzeug über der echten Welt',
+      ],
+      chips: [
+        ['Física real', 'Torno y remolque', 'Térmicas', 'Todo el planeta', 'Multijugador'],
+        ['Real physics', 'Winch and aerotow', 'Thermals', 'The whole planet', 'Multiplayer'],
+        ['Física real', 'Guincho e reboque', 'Térmicas', 'O planeta inteiro', 'Multijogador'],
+        ['Fisica reale', 'Verricello e traino', 'Termiche', 'Tutto il pianeta', 'Multigiocatore'],
+        ['Physique réelle', 'Treuil et remorquage', 'Thermiques', 'La planète entière', 'Multijoueur'],
+        ['Echte Physik', 'Winde und F-Schlepp', 'Thermik', 'Der ganze Planet', 'Mehrspieler'],
+      ],
+    },
+  }
+  const j = JUEGOS[new URLSearchParams(location.search).get('juego') ?? 'autogiro']
+  // idioma por el #: #en, #pt, #it, #fr, #de (sin #, español)
+  const L = Math.max(0, ['es', 'en', 'pt', 'it', 'fr', 'de'].indexOf(location.hash.slice(1)))
+  document.getElementById('icon').src = j.icon
+  document.getElementById('word').textContent = j.word
+  document.getElementById('tag').textContent = j.tag[L]
+  const chips = j.chips[L]
   document.getElementById('chips').innerHTML = chips.map((c) => `<span>${c}</span>`).join('')
 </script>
 </body>

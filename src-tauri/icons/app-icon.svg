@@ -1,6 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" data-logo="96 236 832 554">
   <!-- Icono de la app (fuente de `npx tauri icon`): estilo «Pista» del juego, como un cartel de
-       posición de aeropuerto: autogiro de perfil en amarillo sobre negro, con marco amarillo -->
+       posición de aeropuerto: autogiro de perfil en amarillo sobre negro, con marco amarillo.
+       De aquí salen también el logo del menú y el icono de la pestaña (vite.config.ts): la silueta es el
+       <g> que va tras el marco y `data-logo`, su recuadro en las cifras de la silueta -->
   <defs>
     <mask id="cut">
       <rect width="1024" height="1024" fill="#fff" />

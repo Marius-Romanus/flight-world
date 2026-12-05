@@ -86,10 +86,11 @@ export function refreshFuelMenu(s: Settings): void {
   if (!fuel) return
   const af = airframeOf(s.aircraft, s.floats)
   const fs = fuelSpec(af)
-  // (sin motor, un planeador: ni combustible ni fallos de motor que elegir)
-  $('fuelField').hidden = !af.engine
+  // (sin motor, un planeador: ni combustible ni fallos de motor que elegir; con `style.display`,
+  // porque el `display: flex` de .m-field puede más que el atributo `hidden`)
+  $('fuelField').style.display = af.engine ? '' : 'none'
   const failBox = $('failBox')
-  if (failBox) failBox.hidden = !af.engine
+  if (failBox) failBox.style.display = af.engine ? '' : 'none'
   if (document.activeElement !== fuel) fuel.value = String(s.fuelPct ?? 100)
   const sel = $<HTMLSelectElement>('failures')
   sel.value = s.failures ?? 'none'

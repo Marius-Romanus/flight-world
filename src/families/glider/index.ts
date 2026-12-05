@@ -9,8 +9,10 @@
 //                 ladera a los principiantes (el campo de viento ya existe: src/core/sim/wind)
 //   game.ts       su enganche con la partida y sus opciones del menú (`FamilyGame`, src/core/family.ts)
 //
-// Pendiente: liveries.ts (colores de catálogo), ai/ (piloto simulado para el tráfico aéreo) y school/
-// (ejercicios: térmicas, ladera, circuito sin motor).
+//   school/       su escuela: el campo (Ocaña, field.ts), los ejercicios del curso de piloto de velero
+//                 (exercises.ts), la nota de la toma de un velero (landing.ts) y sus textos
+//
+// Pendiente: liveries.ts (colores de catálogo) y ai/ (piloto simulado para el tráfico aéreo).
 //
 // Modelos 3D: public/models/glider/ (miniaturas del menú en thumbs/). Fuentes de Blender:
 // blender/build_ask21.py y blender/build_dr400.py (la remolcadora).
@@ -19,6 +21,10 @@
 import type { Family } from '../../core/family.ts'
 import { GLIDER_AIRCRAFT } from './catalog.ts'
 import { createGliderGame, gliderMenu } from './game.ts'
+import { GLIDER_EXERCISES } from './school/exercises.ts'
+import { LEOC_FIELD } from './school/field.ts'
+import { gradeGliderLanding } from './school/landing.ts'
+import './school/text.ts'
 import { gliderAirframe } from './sim/airframes.ts'
 import { GliderAssist } from './sim/assist.ts'
 import { Glider } from './sim/glider.ts'
@@ -33,4 +39,12 @@ export const GLIDER: Family = {
   createAssist: () => new GliderAssist(),
   createGame: createGliderGame,
   menu: gliderMenu,
+  school: {
+    exercises: GLIDER_EXERCISES,
+    home: LEOC_FIELD,
+    text: { intro: 'glider.school.intro', siteNote: 'glider.school.siteNote', hereNote: 'glider.school.hereNote', condNote: 'glider.school.condNote', condLine: 'glider.school.condLine' },
+    // (en otra pista, el tramo de viento en cola a 300 m, como en Ocaña)
+    circuitAgl: 300,
+    gradeLanding: gradeGliderLanding,
+  },
 }

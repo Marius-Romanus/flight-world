@@ -58,6 +58,14 @@ export interface WindSample {
   /** velocidad vertical por el relieve y por las térmicas (m/s) */
   lift: number
   thermal: number
+  /**
+   * la térmica más cercana: hacia dónde queda su eje (m, este y norte), su radio (m) y su pico (m/s) a
+   * esta altura; `thPeak` 0 si no hay ninguna (lo usa el instructor de la escuela de planeadores)
+   */
+  thE: number
+  thN: number
+  thRadius: number
+  thPeak: number
   /** aumento relativo de velocidad por el relieve (ΔS) */
   speedUp: number
   /** déficit relativo por la estela de sotavento del relieve y por obstáculos */
@@ -66,7 +74,7 @@ export interface WindSample {
 }
 
 export function newWindSample(): WindSample {
-  return { e: 0, n: 0, up: 0, sigH: 0, sigW: 0, lenH: 50, lenW: 20, sigSlow: 0, lenSlow: 500, base: 0, fromDeg: 0, z0: 0.05, lift: 0, thermal: 0, speedUp: 0, lee: 0, shelter: 0 }
+  return { e: 0, n: 0, up: 0, sigH: 0, sigW: 0, lenH: 50, lenW: 20, sigSlow: 0, lenSlow: 500, base: 0, fromDeg: 0, z0: 0.05, lift: 0, thermal: 0, thE: 0, thN: 0, thRadius: 0, thPeak: 0, speedUp: 0, lee: 0, shelter: 0 }
 }
 
 const FIELD: SurfacePoint = { z0: SURFACES.field.z0, heat: 1, water: false }
@@ -228,9 +236,15 @@ export class LocalWind {
       sw2 += _th.sigma * _th.sigma
       sh2 += 0.5 * _th.sigma * _th.sigma
       out.thermal = _th.w
+      const has = _th.dist >= 0
+      out.thE = has ? _th.de : 0
+      out.thN = has ? _th.dn : 0
+      out.thRadius = has ? _th.radius : 0
+      out.thPeak = has ? _th.peak : 0
     } else {
       _th.w = 0
       _th.dist = -1
+      out.thE = out.thN = out.thRadius = out.thPeak = 0
     }
 
     out.e = ue

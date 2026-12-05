@@ -31,6 +31,7 @@ addStrings('es', {
   'glider.unhooked': 'Cable desenganchado',
   'glider.backRelease': 'El gancho ha soltado solo · {m} m sobre el campo ({ft} ft)',
   'glider.weakLink': '¡Fusible roto! · baja el morro · {m} m sobre el campo',
+  'glider.cableBreak': '¡Se ha roto el cable! · baja el morro · {m} m sobre el campo',
 })
 
 addStrings('en', {
@@ -59,6 +60,7 @@ addStrings('en', {
   'glider.unhooked': 'Cable unhooked',
   'glider.backRelease': 'The hook back-released · {m} m above the field ({ft} ft)',
   'glider.weakLink': 'Weak link broken! · lower the nose · {m} m above the field',
+  'glider.cableBreak': 'Cable break! · lower the nose · {m} m above the field',
   'pt.cúpula': 'the canopy',
   'pt.ala izquierda': 'the left wing',
   'pt.ala derecha': 'the right wing',

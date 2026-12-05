@@ -10,6 +10,7 @@ import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, Quaterni
 import { AircraftView } from '../../../core/aircraft/AircraftView.ts'
 import type { GameFrame } from '../../../core/family.ts'
 import { MODEL_CG, type AirframeBase } from '../../../core/sim/airframe.ts'
+import { pixelScale } from '../../../core/world/powerMaterial.ts'
 import { LYCOMING_IO540 } from '../../../core/sim/engines.ts'
 import { Aerotow } from '../sim/aerotow.ts'
 import type { Glider } from '../sim/glider.ts'
@@ -48,10 +49,13 @@ const TUG_VIEW: AirframeBase = {
 const CABLE_PTS = 14
 /**
  * Grosor del cable: el de verdad (5 mm) no llenaría ni un píxel a diez metros, así que cada tramo se
- * engorda con la distancia a la cámara hasta ocupar algo más de un píxel (este factor × la distancia).
+ * engorda con la distancia a la cámara hasta ocupar este ancho en pantalla (píxeles). Con el tamaño
+ * real del píxel (`pixelScale`, el de los tendidos eléctricos): mide lo mismo con cualquier
+ * resolución y zoom (un factor fijo por la distancia daba 2 px a 1080p, 4 en 4K y más con zoom).
  */
-const CABLE_PX = 0.0009
-const CABLE_R = 0.006
+const CABLE_MIN_PX = 1
+/** radio de verdad (m): de cerca, el cable mide lo que mide */
+const CABLE_R = 0.003
 const UP = new Vector3(0, 1, 0)
 const _m = new Vector3()
 const _a = new Vector3()
@@ -118,7 +122,7 @@ export class LaunchFx {
       _p.subVectors(pts[i + 1], pts[i])
       const len = _p.length()
       _m.addVectors(pts[i], pts[i + 1]).multiplyScalar(0.5)
-      const r = Math.max(CABLE_R, CABLE_PX * _m.distanceTo(camera.position))
+      const r = Math.max(CABLE_R, 0.5 * CABLE_MIN_PX * pixelScale.value * _m.distanceTo(camera.position))
       m.position.copy(_m)
       m.scale.set(r, Math.max(len, 1e-3), r)
       if (len > 1e-6) m.quaternion.setFromUnitVectors(UP, _p.multiplyScalar(1 / len))

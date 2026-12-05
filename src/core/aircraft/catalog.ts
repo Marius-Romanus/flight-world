@@ -46,7 +46,7 @@ export function registerAircraft(family: FamilyId, list: AircraftSpec[]): void {
     const a: AircraftModel = { ...spec, family }
     AIRCRAFT.push(a)
     // textos de las tarjetas de los aparatos que los llevan en su ficha
-    const es: Record<string, string> = {}
+    const es: Record<string, string> = { [`ac.${a.id}`]: a.name, [`ac.${a.id}.note`]: a.note }
     if (a.tag) es[`ac.${a.id}.tag`] = a.tag
     if (a.short) es[`ac.${a.id}.short`] = a.short
     if (a.maker) es[`ac.${a.id}.maker`] = a.maker

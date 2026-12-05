@@ -12,7 +12,9 @@ import { speechPhonemes } from './speech.ts'
 import type { FromWorker, ToWorker, VoiceLang } from './tts.worker.ts'
 
 /** tamaño aproximado de cada voz (para el aviso de la primera descarga) */
-export const VOICE_MB: Record<Lang, number> = { es: 77, en: 79 }
+export const VOICE_MB: Record<Lang, number> = { es: 77, en: 79, pt: 63, it: 64, fr: 77, de: 77 }
+/** hablantes de cada voz (los de varias, uno por piloto según su indicativo) */
+const SPEAKERS: Record<Lang, number> = { es: 2, en: 904, pt: 1, it: 1, fr: 125, de: 236 }
 const STALE = 12
 /** pausa entre una llamada y la siguiente (s) */
 const GAP = 0.6
@@ -66,11 +68,12 @@ export class RadioVoice {
       return
     }
     const h = hash(m.callsign)
-    // en español hay dos voces (hombre y mujer: una de cada cuatro); el resto lo cambia el tono y
-    // el ritmo de cada uno. En inglés, una de las 904 voces.
-    const speaker = lang === 'es' ? (h % 4 === 0 ? 1 : 0) : h % 904
+    // en español hay dos voces (hombre y mujer: una de cada cuatro); en inglés, francés y alemán,
+    // una de las muchas de la voz (904, 125, 236); en portugués e italiano, una sola. El resto lo
+    // cambia el tono y el ritmo de cada uno, con más margen donde hay menos voces.
+    const speaker = lang === 'es' ? (h % 4 === 0 ? 1 : 0) : h % SPEAKERS[lang]
     const speed = 1.02 + ((h >>> 8) % 100) / 100 * 0.16
-    const rate = lang === 'es' ? 0.94 + ((h >>> 16) % 100) / 100 * 0.12 : 0.98 + ((h >>> 16) % 100) / 100 * 0.05
+    const rate = SPEAKERS[lang] <= 2 ? 0.94 + ((h >>> 16) % 100) / 100 * 0.12 : 0.98 + ((h >>> 16) % 100) / 100 * 0.05
     const id = this.nextId++
     this.pending.set(id, { id, at: this.fx.ctx.currentTime, callsign: m.callsign, weak, rate })
     this.ensureWorker().postMessage({ type: 'speak', id, lang, phonemes, speaker, speed } satisfies ToWorker)

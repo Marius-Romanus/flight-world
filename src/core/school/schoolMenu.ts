@@ -5,7 +5,7 @@
 import { locale, onLangChange, t } from '../i18n.ts'
 import type { Settings } from '../config.ts'
 import { aircraftById } from '../aircraft/catalog.ts'
-import { exercisesOf, type ExerciseDef } from './exercise.ts'
+import { exercisesOf, schoolOf, type ExerciseDef } from './exercise.ts'
 import { attemptsOf, bestScore, passed, removeLanding, saveSchool } from './history.ts'
 import { fmtScore, tv, type School } from './School.ts'
 
@@ -20,11 +20,15 @@ export function setupSchoolMenu(school: School, settings: Settings, inRoom: () =
 
   const condLine = (def: ExerciseDef): string => {
     const d = school.data
-    const rwy = d.site === 'lemt' ? `LEMT ${school.active?.site.id === 'lemt08' ? '08' : d.cond === 'menu' ? '08/26' : '26'}` : t('school.site.here')
-    if (d.cond === 'menu' && def.id !== 'crosswind') return t('school.condLineMenu', { rwy })
+    const home = school.home()
+    // pista: la del ejercicio en curso, la que se usa con viento flojo de cara o, con el viento del menú, las dos
+    const cur = home.rwys.find((r) => school.active?.site.id === home.id + r)
+    const rwy = d.site === 'home' ? `${home.id.toUpperCase()} ${cur ?? (d.cond === 'menu' && !def.forceWind ? home.rwys.join('/') : home.rwys[home.exDir])}` : t('school.site.here')
+    if (d.cond === 'menu' && !def.forceWind) return t('school.condLineMenu', { rwy })
     const w = def.wind
     const wind = w.rel === 0 ? t('school.wind.head', { kt: w.kt }) : t('school.wind.cross', { kt: w.kt, deg: w.rel, x: Math.round(w.kt * Math.sin((w.rel * Math.PI) / 180)) })
-    return t('school.condLine', { rwy, wind, hour: d.cond === 'menu' ? '' : '11:00', fuel: d.cond === 'menu' ? settings.fuelPct : 50 }).replace(' ·  · ', ' · ')
+    const key = schoolOf(settings.aircraft)?.text?.condLine ?? 'school.condLine'
+    return t(key, { rwy, wind, hour: d.cond === 'menu' ? '' : `${def.exHour ?? 11}:00`, fuel: d.cond === 'menu' ? settings.fuelPct : 50 }).replace(' ·  · ', ' · ')
   }
 
   const render = (): void => {
@@ -32,6 +36,8 @@ export function setupSchoolMenu(school: School, settings: Settings, inRoom: () =
     const ac = aircraftById(settings.aircraft).id
     // (los ejercicios son los de la familia del aparato elegido)
     const EXERCISES = exercisesOf(ac)
+    const spec = schoolOf(ac)
+    const home = school.home()
     const room = inRoom()
     const done = EXERCISES.filter((e) => passed(d, e.id, ac)).length
     const bests = EXERCISES.map((e) => bestScore(d, e.id, ac)).filter((b): b is number => b !== null)
@@ -78,13 +84,14 @@ export function setupSchoolMenu(school: School, settings: Settings, inRoom: () =
     const a = school.active
     const html = `
       ${a ? `<div class="sx-active"><span>${t('school.active', { name: t(`school.ex.${a.def.id}.name`) })}</span><button type="button" data-end>${t('school.end')}</button></div>` : ''}
-      <p class="sx-intro">${t('school.intro')}</p>
+      <p class="sx-intro">${t(spec?.text?.intro ?? 'school.intro')}</p>
       ${room ? `<p class="m-callout">${t('school.room')}</p>` : ''}
+      ${spec ? '' : `<p class="m-callout">${t('school.none')}</p>`}
       <div class="sx-opts">
-        <div><span class="sx-lab">${t('school.site')}</span><div class="m-seg" role="radiogroup">${seg('school-site', 'lemt', d.site, t('school.site.lemt'))}${seg('school-site', 'here', d.site, t('school.site.here'))}</div><small>${t(`school.siteNote.${d.site}`)}</small></div>
-        <div><span class="sx-lab">${t('school.cond')}</span><div class="m-seg" role="radiogroup">${seg('school-cond', 'ex', d.cond, t('school.cond.ex'))}${seg('school-cond', 'menu', d.cond, t('school.cond.menu'))}</div><small>${t(`school.condNote.${d.cond}`)}</small></div>
+        <div><span class="sx-lab">${t('school.site')}</span><div class="m-seg" role="radiogroup">${seg('school-site', 'home', d.site, esc(home.label))}${seg('school-site', 'here', d.site, t('school.site.here'))}</div><small>${t(d.site === 'home' ? (spec?.text?.siteNote ?? 'school.siteNote.lemt') : (spec?.text?.hereNote ?? 'school.siteNote.here'))}</small></div>
+        <div><span class="sx-lab">${t('school.cond')}</span><div class="m-seg" role="radiogroup">${seg('school-cond', 'ex', d.cond, t('school.cond.ex'))}${seg('school-cond', 'menu', d.cond, t('school.cond.menu'))}</div><small>${t(d.cond === 'ex' ? (spec?.text?.condNote ?? 'school.condNote.ex') : 'school.condNote.menu')}</small></div>
       </div>
-      <div class="sx-progress"><span>${t('school.progress', { ac: esc(school.aircraftLabel()), n: done, of: EXERCISES.length, avg })}</span><i style="--p:${(done / EXERCISES.length) * 100}%"></i></div>
+      <div class="sx-progress"><span>${t('school.progress', { ac: esc(school.aircraftLabel()), n: done, of: EXERCISES.length, avg })}</span><i style="--p:${(done / Math.max(1, EXERCISES.length)) * 100}%"></i></div>
       <ol class="sx-list">${rows}</ol>
       <label class="m-row">
         <span><b>${t('school.showGrade')}</b><small>${t('school.showGradeNote')}</small></span>
@@ -125,7 +132,7 @@ export function setupSchoolMenu(school: School, settings: Settings, inRoom: () =
   slot.addEventListener('change', (e) => {
     const el = e.target as HTMLInputElement
     const d = school.data
-    if (el.name === 'school-site') d.site = el.value === 'here' ? 'here' : 'lemt'
+    if (el.name === 'school-site') d.site = el.value === 'here' ? 'here' : 'home'
     else if (el.name === 'school-cond') d.cond = el.value === 'menu' ? 'menu' : 'ex'
     else if (el.id === 'school-grade') d.showGrade = el.checked
     saveSchool(d)

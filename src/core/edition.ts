@@ -13,6 +13,11 @@ export interface Edition {
   name: string
   /** título de la página en cada idioma (si falta, el de i18n.ts: el de Autogiro) */
   title?: { es: string; en: string }
+  /**
+   * Su icono (SVG, desde la raíz del proyecto): el del instalador, y de él salen el logo del menú y el
+   * de la pestaña del navegador (vite.config.ts). Lleva en `data-logo` el recuadro de la silueta.
+   */
+  icon: string
   /** familias de aparatos que trae para volar; las demás se ven en el tráfico y en multijugador */
   families: FamilyId[]
   /** false: todavía no tiene aparatos que volar; no se compila para publicar */

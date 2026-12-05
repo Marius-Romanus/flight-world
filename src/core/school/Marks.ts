@@ -23,10 +23,10 @@ function ringGeometry(w: number, h: number, bar: number): ShapeGeometry {
 }
 
 /** Marco de una puerta con un poste hasta el suelo (da la distancia y la altura de un vistazo). */
-function gateGeometry(h: number): ShapeGeometry {
-  const ring = ringGeometry(GATE.w, GATE.h, 5)
+function gateGeometry(h: number, gh: number = GATE.h): ShapeGeometry {
+  const ring = ringGeometry(GATE.w, gh, 5)
   const post = new Shape()
-  post.moveTo(-1.5, -h).lineTo(1.5, -h).lineTo(1.5, -GATE.h / 2).lineTo(-1.5, -GATE.h / 2).closePath()
+  post.moveTo(-1.5, -h).lineTo(1.5, -h).lineTo(1.5, -gh / 2).lineTo(-1.5, -gh / 2).closePath()
   const shapes = [...(ring.parameters.shapes as Shape[]), post]
   ring.dispose()
   return new ShapeGeometry(shapes)
@@ -82,7 +82,7 @@ export class Marks {
   setGates(gates: Gate[]): void {
     for (const g of gates) {
       // el marco se construye en el plano XY: se gira para que su normal mire en el sentido de paso
-      const m = this.add(new Mesh(gateGeometry(g.h), material(0.3)))
+      const m = this.add(new Mesh(gateGeometry(g.h, g.hh ? 2 * g.hh : GATE.h), material(0.3)))
       m.position.set(g.s, g.h, g.d)
       m.rotation.y = Math.atan2(g.ts, g.td)
       this.gates.push(m)

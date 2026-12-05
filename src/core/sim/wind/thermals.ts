@@ -95,7 +95,11 @@ export interface ThermalSample {
   w: number
   /** turbulencia añadida dentro de la térmica (m/s) */
   sigma: number
-  /** la térmica más cercana: distancia a su eje (m), su radio (m) y su pico (m/s); −1 si no hay */
+  /**
+   * la térmica que señalaría un instructor: la mejor a mano (pico entre 1 + distancia/800 m, de las nueve
+   * celdas de alrededor; el pico de las lejanas, sin mirar el suelo que tienen debajo). Distancia a su
+   * eje (m), su radio (m) y su pico (m/s); −1 si no hay. No cambia el aire: solo lo que se señala.
+   */
   dist: number
   radius: number
   peak: number
@@ -130,6 +134,7 @@ export function sampleThermals(tf: ThermalField, x: number, y: number, z: number
   let sum = 0
   let core = 0
   let best = Infinity
+  let bestScore = -Infinity
   for (let j = cj - 1; j <= cj + 1; j++) {
     for (let i = ci - 1; i <= ci + 1; i++) {
       const h0 = hash(i, j, tf.seed, 1)
@@ -148,11 +153,17 @@ export function sampleThermals(tf: ThermalField, x: number, y: number, z: number
       const dx = tx - mx
       const dy = ty - my
       const r = Math.hypot(dx, dy)
+      const ratio = r2 < 600 ? 0.0011 * r2 + 0.14 : 0.8
+      const r1 = ratio * r2
       if (r > 2 * r2) {
-        if (r < best) {
+        // (la que se señala: su pico sin mirar el suelo)
+        const far = ((3 * p.wMean * (r2 ** 3 - r2 * r2 * r1)) / (r2 ** 3 - r1 ** 3)) * s * env * exist * tf.gate
+        const score = far / (1 + r / 800)
+        if (score > bestScore) {
+          bestScore = score
           best = r
           out.radius = r2
-          out.peak = 0
+          out.peak = far
           out.de = dx
           out.dn = dy
         }
@@ -161,8 +172,6 @@ export function sampleThermals(tf: ThermalField, x: number, y: number, z: number
       // el suelo que hay bajo la térmica (centro y cuatro puntos a un radio)
       let q = 1
       if (heat) q = 0.4 * heat(dx, dy) + 0.15 * (heat(dx + r2, dy) + heat(dx - r2, dy) + heat(dx, dy + r2) + heat(dx, dy - r2))
-      const ratio = r2 < 600 ? 0.0011 * r2 + 0.14 : 0.8
-      const r1 = ratio * r2
       const wPeak = ((3 * p.wMean * (r2 ** 3 - r2 * r2 * r1)) / (r2 ** 3 - r1 ** 3)) * s * env * exist * q * tf.gate
       let sh = SHAPE[0]
       for (const row of SHAPE) if (Math.abs(row[0] - ratio) < Math.abs(sh[0] - ratio)) sh = row
@@ -173,7 +182,9 @@ export function sampleThermals(tf: ThermalField, x: number, y: number, z: number
       const edge = 1 - smooth(1.6, 2, rr)
       sum += wPeak * (bell + sh[4] * rr + wd) * edge
       core = Math.max(core, bell * env * exist)
-      if (r < best) {
+      const score = wPeak / (1 + r / 800)
+      if (score > bestScore) {
+        bestScore = score
         best = r
         out.radius = r2
         out.peak = wPeak

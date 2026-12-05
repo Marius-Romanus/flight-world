@@ -1,10 +1,96 @@
 // Guía «Jugar por Internet» cuando el juego corre dentro de la app de escritorio (src-tauri).
 // La app ya lleva dentro el servidor de partidas (juego + salas en /mp) en un puerto local,
 // así que sobran los pasos de `npm run build` / `npm run server` de onlineHelp.ts.
-// Español e inglés, como el resto (src/core/i18n.ts).
+// Todos los textos salen de claves `mpapp.*` (src/core/i18n.ts); aquí solo se calculan los huecos.
 
 import { gpuHelpHtml } from '../hud/gpuHelp.ts'
-import { getLang, t } from '../i18n.ts'
+import { addStrings, t } from '../i18n.ts'
+
+addStrings('es', {
+  'mpapp.where':
+    'Estás jugando en la <b>app de Autogiro</b>: ya lleva en marcha el servidor de partidas en tu ordenador (puerto {port}). Tus amigos solo necesitan una de las direcciones de abajo.',
+  'mpapp.eyebrow': 'Multijugador',
+  'mpapp.title': 'Jugar con amigos',
+  'mpapp.lanTitle': 'Amigos en la misma wifi',
+  'mpapp.lanIntro': 'No hace falta túnel. Crea una sala y pásales el código. Pueden entrar:',
+  'mpapp.lanBrowserIp': '<b>Desde Chrome o Edge</b>, sin instalar nada: abren {address}',
+  'mpapp.lanBrowserNoIp': '<b>Desde Chrome o Edge</b>, sin instalar nada: abren <code>http://&lt;tu-IP&gt;:{port}</code>',
+  'mpapp.lanAppIp': '<b>Desde su propia app</b>: en <i>Servidor de salas</i> escriben {address}',
+  'mpapp.lanAppNoIp': '<b>Desde su propia app</b>: en <i>Servidor de salas</i> escriben <code>&lt;tu-IP&gt;:{port}</code>',
+  'mpapp.fwLinux': 'Si tienes el cortafuegos activado (ufw, firewalld…), tiene que dejar entrar el puerto {port}.',
+  'mpapp.fwWindows': 'Si al abrir Autogiro la primera vez Windows preguntó por el firewall, tiene que estar permitido en redes privadas.',
+  'mpapp.homeTitle': 'Amigos en su casa',
+  'mpapp.homeIntro':
+    'Tu ordenador tiene que verse desde Internet. Lo más fácil es un <b>túnel de Cloudflare</b>: gratis, sin cuenta y sin tocar el router. Solo lo haces tú.',
+  'mpapp.installLinux':
+    'En una terminal:{cmd} <small>Descarga el programa en la carpeta en la que estés.</small>',
+  'mpapp.installWindows':
+    'En PowerShell:{cmd} <small>Cierra y vuelve a abrir PowerShell después de instalarlo.</small>',
+  'mpapp.step1': '<b>Instala cloudflared</b> (solo la primera vez). {install}',
+  'mpapp.step2':
+    '<b>Abre el túnel</b> y deja esa ventana abierta:{cmd} <small>A los pocos segundos muestra, dentro de un recuadro, una dirección <code>https://…trycloudflare.com</code>.</small>',
+  'mpapp.step3':
+    '<b>Crea una sala</b> aquí y pásales a tus amigos esa dirección con el código al final: <code>https://…trycloudflare.com/?sala=CÓDIGO</code>. Abierta en Chrome o Edge, entran directamente en tu sala. Si tienen la app, pegan la dirección en <i>Servidor de salas</i> y se unen con el código.',
+  'mpapp.goodTitle': 'Conviene saber',
+  'mpapp.windowLinux': 'la ventana de la terminal',
+  'mpapp.windowWindows': 'la ventana de PowerShell',
+  'mpapp.shellLinux': 'la terminal',
+  'mpapp.shellWindows': 'PowerShell',
+  'mpapp.note1':
+    'La dirección del túnel <b>cambia cada vez</b> que lo abres. Deja abiertas la app y {window}; para terminar, <kbd>Ctrl</kbd>+<kbd>C</kbd> en {shell}.',
+  'mpapp.note2Linux':
+    'Los que jueguen en el navegador necesitan un ordenador con una gráfica decente. En un portátil con dos gráficas el navegador suele arrancar con la integrada y va a tirones. {gpu}',
+  'mpapp.note2Windows':
+    'Los que jueguen en el navegador necesitan un ordenador con una gráfica decente. En un portátil con dos gráficas el navegador suele arrancar con la integrada y va a tirones (la app usa siempre la dedicada). {gpu}',
+  'mpapp.note3':
+    '<b>Clave de Google:</b> cada uno pone la suya en el menú. O volad en «Ortofoto + relieve», que no necesita clave.',
+  'mpapp.note4':
+    'Gasta poco: unos 4 KB/s por piloto en vuelo. El paisaje lo descarga cada uno directamente del IGN o de Google.',
+  'mpapp.ok': 'Entendido',
+})
+
+addStrings('en', {
+  'mpapp.where':
+    'You are playing in the <b>Autogiro app</b>: it already runs the game server on your computer (port {port}). Your friends only need one of the addresses below.',
+  'mpapp.eyebrow': 'Multiplayer',
+  'mpapp.title': 'Play with friends',
+  'mpapp.lanTitle': 'Friends on the same wifi',
+  'mpapp.lanIntro': 'No tunnel needed. Create a room and give them the code. They can join:',
+  'mpapp.lanBrowserIp': '<b>From Chrome or Edge</b>, installing nothing: they open {address}',
+  'mpapp.lanBrowserNoIp': '<b>From Chrome or Edge</b>, installing nothing: they open <code>http://&lt;your-IP&gt;:{port}</code>',
+  'mpapp.lanAppIp': '<b>From their own app</b>: in <i>Room server</i> they type {address}',
+  'mpapp.lanAppNoIp': '<b>From their own app</b>: in <i>Room server</i> they type <code>&lt;your-IP&gt;:{port}</code>',
+  'mpapp.fwLinux': 'If you have a firewall turned on (ufw, firewalld…), it has to let port {port} in.',
+  'mpapp.fwWindows': 'If Windows asked about the firewall the first time you opened Autogiro, it has to be allowed on private networks.',
+  'mpapp.homeTitle': 'Friends at their homes',
+  'mpapp.homeIntro':
+    'Your computer has to be reachable from the Internet. The easiest way is a <b>Cloudflare tunnel</b>: free, no account and no router changes. Only you do this.',
+  'mpapp.installLinux':
+    'In a terminal:{cmd} <small>It downloads the program into the folder you are in.</small>',
+  'mpapp.installWindows':
+    'In PowerShell:{cmd} <small>Close and reopen PowerShell after installing it.</small>',
+  'mpapp.step1': '<b>Install cloudflared</b> (first time only). {install}',
+  'mpapp.step2':
+    '<b>Open the tunnel</b> and leave that window open:{cmd} <small>After a few seconds it shows, inside a box, an address like <code>https://…trycloudflare.com</code>.</small>',
+  'mpapp.step3':
+    '<b>Create a room</b> here and send your friends that address with the code at the end: <code>https://…trycloudflare.com/?sala=CODE</code>. Opened in Chrome or Edge it takes them straight into your room. If they have the app, they paste the address in <i>Room server</i> and join with the code.',
+  'mpapp.goodTitle': 'Good to know',
+  'mpapp.windowLinux': 'the terminal window',
+  'mpapp.windowWindows': 'the PowerShell window',
+  'mpapp.shellLinux': 'the terminal',
+  'mpapp.shellWindows': 'PowerShell',
+  'mpapp.note1':
+    'The tunnel address <b>changes every time</b> you open it. Keep the app and {window} open; to finish, press <kbd>Ctrl</kbd>+<kbd>C</kbd> in {shell}.',
+  'mpapp.note2Linux':
+    'Friends playing in the browser need a computer with decent graphics. On a laptop with two GPUs the browser often starts on the integrated one and stutters. {gpu}',
+  'mpapp.note2Windows':
+    'Friends playing in the browser need a computer with decent graphics. On a laptop with two GPUs the browser often starts on the integrated one and stutters (the app always uses the dedicated one). {gpu}',
+  'mpapp.note3':
+    '<b>Google key:</b> everyone enters their own in the menu. Or fly with “Orthophoto + terrain”, which needs no key.',
+  'mpapp.note4':
+    'It uses little bandwidth: about 4 KB/s per pilot in flight. Everyone downloads the scenery directly from IGN or Google.',
+  'mpapp.ok': 'Got it',
+})
 
 /** Lo que inyecta la app (src-tauri/src/main.rs) antes de cargar la página. */
 export interface DesktopApp {
@@ -18,24 +104,22 @@ export interface DesktopApp {
 }
 
 /** Instalar cloudflared y abrir el túnel, en PowerShell (Windows) o en la terminal (Linux). */
-function tunnelSteps(app: DesktopApp, en: boolean): { install: string; run: string; shell: string; window: string } {
+function tunnelSteps(app: DesktopApp): { install: string; run: string; shell: string; window: string } {
   const url = `http://localhost:${app.port}`
   if (app.os === 'linux') {
     const bin = 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64'
     return {
-      install: `${en ? 'In a terminal' : 'En una terminal'}:${cmd(`curl -L -o cloudflared ${bin} && chmod +x cloudflared`)}
-          <small>${en ? 'It downloads the program into the folder you are in.' : 'Descarga el programa en la carpeta en la que estés.'}</small>`,
+      install: t('mpapp.installLinux', { cmd: cmd(`curl -L -o cloudflared ${bin} && chmod +x cloudflared`) }),
       run: cmd(`./cloudflared tunnel --url ${url}`),
-      shell: en ? 'the terminal' : 'la terminal',
-      window: en ? 'the terminal window' : 'la ventana de la terminal',
+      shell: t('mpapp.shellLinux'),
+      window: t('mpapp.windowLinux'),
     }
   }
   return {
-    install: `${en ? 'In PowerShell' : 'En PowerShell'}:${cmd('winget install --id Cloudflare.cloudflared')}
-          <small>${en ? 'Close and reopen PowerShell after installing it.' : 'Cierra y vuelve a abrir PowerShell después de instalarlo.'}</small>`,
+    install: t('mpapp.installWindows', { cmd: cmd('winget install --id Cloudflare.cloudflared') }),
     run: cmd(`cloudflared tunnel --url ${url}`),
-    shell: 'PowerShell',
-    window: en ? 'the PowerShell window' : 'la ventana de PowerShell',
+    shell: t('mpapp.shellWindows'),
+    window: t('mpapp.windowWindows'),
   }
 }
 
@@ -48,104 +132,42 @@ function cmd(text: string): string {
 }
 
 export function appWhereText(app: DesktopApp): { cls: string; html: string } {
-  return getLang() === 'en'
-    ? {
-        cls: 'info',
-        html: `You are playing in the <b>Autogiro app</b>: it already runs the game server on your computer (port ${app.port}). Your friends only need one of the addresses below.`,
-      }
-    : {
-        cls: 'info',
-        html: `Estás jugando en la <b>app de Autogiro</b>: ya lleva en marcha el servidor de partidas en tu ordenador (puerto ${app.port}). Tus amigos solo necesitan una de las direcciones de abajo.`,
-      }
+  return { cls: 'info', html: t('mpapp.where', { port: app.port }) }
 }
 
 export function appCardHtml(app: DesktopApp): string {
   const port = app.port
   const lanUrl = app.lan ? `http://${app.lan}:${port}` : ''
-  const en = getLang() === 'en'
   const linux = app.os === 'linux'
-  const tunnel = tunnelSteps(app, en)
-  if (en)
-    return `
-    <div class="card mp-online">
-      <button type="button" class="close" aria-label="${t('common.close')}">×</button>
-      <div class="eyebrow">Multiplayer</div>
-      <h2 id="mp-online-title">Play with friends</h2>
-      <p class="mp-where"></p>
-      <h3>Friends on the same wifi</h3>
-      <p>No tunnel needed. Create a room and give them the code. They can join:</p>
-      <ul class="mp-notes">
-        <li><b>From Chrome or Edge</b>, installing nothing: ${lanUrl ? `they open ${cmd(lanUrl)}` : `they open <code>http://&lt;your-IP&gt;:${port}</code>`}</li>
-        <li><b>From their own app</b>: in <i>Room server</i> they type ${lanUrl ? cmd(`${app.lan}:${port}`) : `<code>&lt;your-IP&gt;:${port}</code>`}</li>
-      </ul>
-      <p><small>${
-        linux
-          ? `If you have a firewall turned on (ufw, firewalld…), it has to let port ${port} in.`
-          : 'If Windows asked about the firewall the first time you opened Autogiro, it has to be allowed on private networks.'
-      }</small></p>
-      <h3>Friends at their homes</h3>
-      <p>Your computer has to be reachable from the Internet. The easiest way is a <b>Cloudflare tunnel</b>:
-      free, no account and no router changes. Only you do this.</p>
-      <ol class="mp-steps">
-        <li><b>Install cloudflared</b> (first time only). ${tunnel.install}</li>
-        <li><b>Open the tunnel</b> and leave that window open:${tunnel.run}
-          <small>After a few seconds it shows, inside a box, an address like
-          <code>https://…trycloudflare.com</code>.</small></li>
-        <li><b>Create a room</b> here and send your friends that address with the code at the end:
-          <code>https://…trycloudflare.com/?sala=CODE</code>. Opened in Chrome or Edge it takes them straight
-          into your room. If they have the app, they paste the address in <i>Room server</i> and join with the code.</li>
-      </ol>
-      <h3>Good to know</h3>
-      <ul class="mp-notes">
-        <li>The tunnel address <b>changes every time</b> you open it. Keep the app and ${tunnel.window} open;
-          to finish, press <kbd>Ctrl</kbd>+<kbd>C</kbd> in ${tunnel.shell}.</li>
-        <li>Friends playing in the browser need a computer with decent graphics. On a laptop with two GPUs the
-          browser often starts on the integrated one and stutters${linux ? '' : ' (the app always uses the dedicated one)'}.
-          <details><summary>${t('gpu.howto')}</summary>${gpuHelpHtml()}</details></li>
-        <li><b>Google key:</b> everyone enters their own in the menu. Or fly with “Orthophoto + terrain”, which needs no key.</li>
-        <li>It uses little bandwidth: about 4 KB/s per pilot in flight. Everyone downloads the scenery directly from IGN or Google.</li>
-      </ul>
-      <div class="row"><button type="button" class="primary mp-online-ok">Got it</button></div>
-    </div>`
+  const tunnel = tunnelSteps(app)
+  const gpu = `<details><summary>${t('gpu.howto')}</summary>${gpuHelpHtml()}</details>`
   return `
     <div class="card mp-online">
       <button type="button" class="close" aria-label="${t('common.close')}">×</button>
-      <div class="eyebrow">Multijugador</div>
-      <h2 id="mp-online-title">Jugar con amigos</h2>
+      <div class="eyebrow">${t('mpapp.eyebrow')}</div>
+      <h2 id="mp-online-title">${t('mpapp.title')}</h2>
       <p class="mp-where"></p>
-      <h3>Amigos en la misma wifi</h3>
-      <p>No hace falta túnel. Crea una sala y pásales el código. Pueden entrar:</p>
+      <h3>${t('mpapp.lanTitle')}</h3>
+      <p>${t('mpapp.lanIntro')}</p>
       <ul class="mp-notes">
-        <li><b>Desde Chrome o Edge</b>, sin instalar nada: abren ${lanUrl ? cmd(lanUrl) : `<code>http://&lt;tu-IP&gt;:${port}</code>`}</li>
-        <li><b>Desde su propia app</b>: en <i>Servidor de salas</i> escriben ${lanUrl ? cmd(`${app.lan}:${port}`) : `<code>&lt;tu-IP&gt;:${port}</code>`}</li>
+        <li>${lanUrl ? t('mpapp.lanBrowserIp', { address: cmd(lanUrl) }) : t('mpapp.lanBrowserNoIp', { port })}</li>
+        <li>${app.lan ? t('mpapp.lanAppIp', { address: cmd(`${app.lan}:${port}`) }) : t('mpapp.lanAppNoIp', { port })}</li>
       </ul>
-      <p><small>${
-        linux
-          ? `Si tienes el cortafuegos activado (ufw, firewalld…), tiene que dejar entrar el puerto ${port}.`
-          : 'Si al abrir Autogiro la primera vez Windows preguntó por el firewall, tiene que estar permitido en redes privadas.'
-      }</small></p>
-      <h3>Amigos en su casa</h3>
-      <p>Tu ordenador tiene que verse desde Internet. Lo más fácil es un <b>túnel de Cloudflare</b>: gratis,
-      sin cuenta y sin tocar el router. Solo lo haces tú.</p>
+      <p><small>${t(linux ? 'mpapp.fwLinux' : 'mpapp.fwWindows', { port })}</small></p>
+      <h3>${t('mpapp.homeTitle')}</h3>
+      <p>${t('mpapp.homeIntro')}</p>
       <ol class="mp-steps">
-        <li><b>Instala cloudflared</b> (solo la primera vez). ${tunnel.install}</li>
-        <li><b>Abre el túnel</b> y deja esa ventana abierta:${tunnel.run}
-          <small>A los pocos segundos muestra, dentro de un recuadro, una dirección
-          <code>https://…trycloudflare.com</code>.</small></li>
-        <li><b>Crea una sala</b> aquí y pásales a tus amigos esa dirección con el código al final:
-          <code>https://…trycloudflare.com/?sala=CÓDIGO</code>. Abierta en Chrome o Edge, entran directamente
-          en tu sala. Si tienen la app, pegan la dirección en <i>Servidor de salas</i> y se unen con el código.</li>
+        <li>${t('mpapp.step1', { install: tunnel.install })}</li>
+        <li>${t('mpapp.step2', { cmd: tunnel.run })}</li>
+        <li>${t('mpapp.step3')}</li>
       </ol>
-      <h3>Conviene saber</h3>
+      <h3>${t('mpapp.goodTitle')}</h3>
       <ul class="mp-notes">
-        <li>La dirección del túnel <b>cambia cada vez</b> que lo abres. Deja abiertas la app y
-          ${tunnel.window}; para terminar, <kbd>Ctrl</kbd>+<kbd>C</kbd> en ${tunnel.shell}.</li>
-        <li>Los que jueguen en el navegador necesitan un ordenador con una gráfica decente. En un portátil con dos
-          gráficas el navegador suele arrancar con la integrada y va a tirones${linux ? '' : ' (la app usa siempre la dedicada)'}.
-          <details><summary>${t('gpu.howto')}</summary>${gpuHelpHtml()}</details></li>
-        <li><b>Clave de Google:</b> cada uno pone la suya en el menú. O volad en «Ortofoto + relieve», que no necesita clave.</li>
-        <li>Gasta poco: unos 4 KB/s por piloto en vuelo. El paisaje lo descarga cada uno directamente del IGN o de Google.</li>
+        <li>${t('mpapp.note1', { window: tunnel.window, shell: tunnel.shell })}</li>
+        <li>${t(linux ? 'mpapp.note2Linux' : 'mpapp.note2Windows', { gpu })}</li>
+        <li>${t('mpapp.note3')}</li>
+        <li>${t('mpapp.note4')}</li>
       </ul>
-      <div class="row"><button type="button" class="primary mp-online-ok">Entendido</button></div>
+      <div class="row"><button type="button" class="primary mp-online-ok">${t('mpapp.ok')}</button></div>
     </div>`
 }

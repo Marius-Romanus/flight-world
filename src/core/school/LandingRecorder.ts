@@ -187,6 +187,7 @@ export class LandingRecorder {
       tailwheel: Boolean(ac.af.tailWheel),
       drift: gs > 1 ? vr : 0,
       crabDeg: gs > 3 ? (Math.atan2(vr, vf) * 180) / Math.PI : 0,
+      bankDeg: (Math.asin(Math.max(-1, Math.min(1, -_r.y))) * 180) / Math.PI,
       runway: loc.hit,
       wantRunway: loc.want,
       rollout: 0,

@@ -58,6 +58,8 @@ export interface LandingSample {
   drift: number
   /** ángulo entre el morro y la trayectoria sobre el suelo (grados) */
   crabDeg: number
+  /** alabeo al tocar (grados, + ala derecha abajo): con 17 m de envergadura, un ala baja toca el suelo */
+  bankDeg: number
   runway: RunwayHit | null
   /** hay una pista cerca o el ejercicio pide tomar en ella: salirse cuenta */
   wantRunway: boolean
@@ -75,7 +77,7 @@ export interface LandingSample {
   water: boolean
 }
 
-export type ItemId = 'vs' | 'speed' | 'attitude' | 'drift' | 'axis' | 'centre' | 'point' | 'rollout' | 'rotor' | 'bounce'
+export type ItemId = 'vs' | 'speed' | 'attitude' | 'drift' | 'axis' | 'centre' | 'point' | 'rollout' | 'rotor' | 'bounce' | 'wings'
 
 export interface GradeItem {
   id: ItemId

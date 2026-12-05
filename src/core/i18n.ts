@@ -1,7 +1,12 @@
-// Idiomas de la interfaz: español (principal) e inglés.
+// Idiomas de la interfaz: español (principal), inglés, portugués (de Portugal), italiano, francés y
+// alemán; los mismos seis que Memoshare y Echoes of Quadra.
 //
 // - Idioma inicial: el guardado en este navegador; si no hay, el del navegador
-//   (español y lenguas de España → es; cualquier otro → en).
+//   (español y lenguas de España → es; portugués, italiano, francés o alemán → el suyo; el resto → en).
+// - El español y el inglés viven junto a cada módulo (addStrings('es'|'en', …) o los diccionarios de
+//   abajo). Los otros cuatro, todos juntos en src/core/locales/<idioma>.ts, traducidos del inglés:
+//   si falta una clave sale en inglés (y, si tampoco está, en español). En desarrollo, la consola
+//   avisa de las claves que faltan (`npm run dev`); ver DESARROLLO.md, «Idiomas».
 // - Textos del código: t('clave', { var }) con {var} como hueco.
 // - Textos de index.html: atributo data-i18n="clave" (sustituye el innerHTML) y
 //   data-i18n-attr="placeholder:clave;aria-label:clave". El español es el propio
@@ -9,9 +14,17 @@
 //   las claves que se usan desde código o en HTML creado por código.
 // - Se puede importar desde node (herramientas de prueba): no toca el DOM al cargar.
 
-export type Lang = 'es' | 'en'
-export const LANGS: Lang[] = ['es', 'en']
+import { de as DE } from './locales/de.ts'
+import { fr as FR } from './locales/fr.ts'
+import { it as IT } from './locales/it.ts'
+import { pt as PT } from './locales/pt.ts'
+
+export type Lang = 'es' | 'en' | 'pt' | 'it' | 'fr' | 'de'
+export const LANGS: Lang[] = ['es', 'en', 'pt', 'it', 'fr', 'de']
 const STORE = 'autogiro.lang'
+const isLang = (v: unknown): v is Lang => typeof v === 'string' && (LANGS as string[]).includes(v)
+/** Texto en varios idiomas escrito en el propio código (nombres de familia, de colores…): el español y el inglés siempre. */
+export type Texts = { es: string; en: string } & Partial<Record<Lang, string>>
 
 type Dict = Record<string, string>
 
@@ -22,7 +35,7 @@ const es: Dict = {
   'guide.title': 'Guía de pilotaje ({key:guide})',
   'guide.foot': '<kbd>{key:guide}</kbd> oculta o muestra esta guía · <kbd>{key:help}</kbd> todos los mandos',
   'toast.guideOn': 'Guía de pilotaje: VISIBLE',
-  'toast.guideOff': 'Guía de pilotaje: OCULTA (J para volver a verla)',
+  'toast.guideOff': 'Guía de pilotaje: OCULTA ({key:guide} para volver a verla)',
   'guide.ground.title': 'Despegue en autogiro',
   'guide.ground.steps': `
         <li>Freno de rotor quitado (<kbd>B</kbd>) y freno de parking puesto (<kbd>O</kbd>).</li>
@@ -673,6 +686,16 @@ const es: Dict = {
   'tel.sec.smaa': 'Suavizado (SMAA)',
   'tel.sec.pass': 'Otro pase',
   'tel.sec.hud': 'Instrumentos y sonido',
+  // letra del oeste en las coordenadas (mapa del mundo)
+  // atribución de las fotos, el relieve y los datos del mapa (abajo a la derecha; src/core/world/World.ts)
+  'attr.terrain': 'Relieve',
+  'attr.pnoa': 'Ortofoto PNOA',
+  'attr.imagery': 'Imágenes',
+  'attr.buildingsWater': 'Edificios y agua © colaboradores de OpenStreetMap (OpenFreeMap)',
+  'attr.water': 'Agua © colaboradores de OpenStreetMap (OpenFreeMap)',
+  'attr.catastro': 'y Dirección General del Catastro',
+  'attr.power': 'Tendidos © colaboradores de OpenStreetMap',
+  'geo.west': 'O',
 }
 
 const en: Dict = {
@@ -685,7 +708,7 @@ const en: Dict = {
   'guide.title': 'Flying guide ({key:guide})',
   'guide.foot': '<kbd>{key:guide}</kbd> hides or shows this guide · <kbd>{key:help}</kbd> all controls',
   'toast.guideOn': 'Flying guide: SHOWN',
-  'toast.guideOff': 'Flying guide: HIDDEN (J to bring it back)',
+  'toast.guideOff': 'Flying guide: HIDDEN ({key:guide} to bring it back)',
   'guide.ground.title': 'Gyrocopter takeoff',
   'guide.ground.steps': `
         <li>Rotor brake off (<kbd>B</kbd>) and parking brake on (<kbd>O</kbd>).</li>
@@ -1945,6 +1968,14 @@ const en: Dict = {
   'tel.sec.smaa': 'Anti-aliasing (SMAA)',
   'tel.sec.pass': 'Other pass',
   'tel.sec.hud': 'Instruments and sound',
+  'attr.terrain': 'Terrain',
+  'attr.pnoa': 'PNOA orthophoto',
+  'attr.imagery': 'Imagery',
+  'attr.buildingsWater': 'Buildings and water © OpenStreetMap contributors (OpenFreeMap)',
+  'attr.water': 'Water © OpenStreetMap contributors (OpenFreeMap)',
+  'attr.catastro': 'and Dirección General del Catastro',
+  'attr.power': 'Power lines © OpenStreetMap contributors',
+  'geo.west': 'W',
 }
 
 /** Artículo español de los puntos de choque (el nombre es también su identificador). */
@@ -1975,7 +2006,7 @@ const ES_PART_ARTICLE: Record<string, string> = {
   'ala derecha': 'la',
 }
 
-const DICTS: Record<Lang, Dict> = { es, en }
+const DICTS: Record<Lang, Dict> = { es, en, pt: { ...PT }, it: { ...IT }, fr: { ...FR }, de: { ...DE } }
 
 function storage(): Storage | null {
   try {
@@ -1985,13 +2016,17 @@ function storage(): Storage | null {
   }
 }
 
-/** Idioma del navegador: español (o catalán, gallego, euskera) → es; el resto → en. */
+/**
+ * Idioma del navegador: español (o catalán, gallego, euskera) → es; portugués, italiano, francés o
+ * alemán → el suyo; el primero que no sea ninguno de esos → en.
+ */
 export function detectLang(): Lang {
   if (typeof navigator === 'undefined') return 'es'
   const list = navigator.languages?.length ? navigator.languages : [navigator.language]
   for (const l of list) {
     const base = (l || '').toLowerCase().split('-')[0]
     if (['es', 'ca', 'gl', 'eu'].includes(base)) return 'es'
+    if (isLang(base)) return base
     if (base) return 'en'
   }
   return 'es'
@@ -2000,7 +2035,7 @@ export function detectLang(): Lang {
 function initialLang(): Lang {
   try {
     const v = storage()?.getItem(STORE)
-    if (v === 'es' || v === 'en') return v
+    if (isLang(v)) return v
   } catch {
     /* sin almacenamiento */
   }
@@ -2016,7 +2051,35 @@ export function getLang(): Lang {
 
 /** Locale para fechas y números. */
 export function locale(): string {
-  return current === 'es' ? 'es-ES' : 'en-GB'
+  return LOCALES[current]
+}
+const LOCALES: Record<Lang, string> = { es: 'es-ES', en: 'en-GB', pt: 'pt-PT', it: 'it-IT', fr: 'fr-FR', de: 'de-DE' }
+
+/** Nombre de cada idioma en su propio idioma (selector del menú). */
+export const LANG_NAMES: Record<Lang, string> = { es: 'Español', en: 'English', pt: 'Português', it: 'Italiano', fr: 'Français', de: 'Deutsch' }
+
+/** El texto de `m` en el idioma de la interfaz; si no lo trae, en inglés. */
+export function pick(m: Texts): string {
+  return m[current] ?? m.en
+}
+
+/**
+ * Texto escrito en el código en español e inglés (`m`) cuya traducción a los demás idiomas está en
+ * src/core/locales con la clave `key`. Apunta `key` en los diccionarios es/en (así sale en la lista de
+ * lo que hay que traducir) y devuelve el texto en el idioma `lang` (por defecto, el de la interfaz).
+ */
+export function keyed(key: string, m: Texts, lang: Lang = current): string {
+  if (!(key in en)) {
+    en[key] = m.en
+    es[key] = m.es
+  }
+  return m[lang] ?? DICTS[lang][key] ?? m.en
+}
+
+/** Busca la clave en el idioma actual y, si falta, en inglés y en español (el español, solo en sí mismo). */
+function lookup(key: string): string | undefined {
+  if (current === 'es') return es[key]
+  return DICTS[current][key] ?? en[key] ?? es[key]
 }
 
 // nombres de país más cortos que los oficiales («RAE de Hong Kong (China)»)
@@ -2064,19 +2127,33 @@ export function setKeyResolver(fn: (id: string) => string): void {
 }
 const withKeys = (s: string): string => (keyResolver && s.includes('{key:') ? s.replace(/\{key:(\w+)\}/g, (_, id: string) => keyResolver!(id)) : s)
 
-/** ¿Hay traducción para esta clave en el idioma actual (o en español)? */
 /** Añade textos desde otro módulo (las fichas de los aparatos nuevos viven en aircraft/catalog.ts). */
 export function addStrings(lang: Lang, dict: Record<string, string>): void {
   Object.assign(DICTS[lang], dict)
 }
 
+/** ¿Hay traducción para esta clave en el idioma actual (o en los de reserva)? */
 export function has(key: string): boolean {
-  return key in DICTS[current] || key in es
+  return lookup(key) !== undefined
+}
+
+/** Diccionario de un idioma tal como está (para las herramientas de traducción y el aviso de claves que faltan). */
+export function dictionary(lang: Lang): Readonly<Dict> {
+  return DICTS[lang]
+}
+
+/**
+ * Claves del inglés que no tiene `lang` (o que sobran: ya no están en inglés). Las de index.html que solo
+ * existen en español (el propio HTML) no cuentan: el inglés las tiene todas.
+ */
+export function missingKeys(lang: Lang): { missing: string[]; extra: string[] } {
+  const d = DICTS[lang]
+  return { missing: Object.keys(en).filter((k) => !(k in d)), extra: Object.keys(d).filter((k) => !(k in en)) }
 }
 
 /** Texto traducido. `{var}` se sustituye por vars.var; `{Var}`, igual pero con mayúscula inicial. */
 export function t(key: string, vars?: Record<string, string | number>): string {
-  const s = withKeys(DICTS[current][key] ?? es[key] ?? key)
+  const s = withKeys(lookup(key) ?? key)
   return vars ? fill(s, vars) : s
 }
 
@@ -2099,13 +2176,13 @@ export function addPartArticles(dict: Record<string, string>): void {
 
 export function partLabel(name: string): string {
   if (current === 'es') return `${ES_PART_ARTICLE[name] ?? 'el'} ${name}`
-  return en[`pt.${name}`] ?? `the ${name}`
+  return lookup(`pt.${name}`) ?? `the ${name}`
 }
 
 /** Pieza o unión del despiece: traducción por id o, si no hay, su nombre en español. */
 export function wreckLabel(kind: 'part' | 'joint', id: string, esName: string): string {
   if (current === 'es') return esName
-  return en[`wreck.${esName}`] ?? en[`${kind}.${id}`] ?? esName
+  return lookup(`wreck.${esName}`) ?? lookup(`${kind}.${id}`) ?? esName
 }
 
 // --- DOM -------------------------------------------------------------------
@@ -2123,7 +2200,7 @@ export function applyI18n(root: ParentNode = document): void {
   for (const el of root.querySelectorAll<HTMLElement>('[data-i18n]')) {
     if (!original.has(el)) original.set(el, el.innerHTML)
     const key = el.dataset.i18n!
-    const v = withKeys(DICTS[current][key] ?? es[key] ?? original.get(el)!)
+    const v = withKeys(lookup(key) ?? original.get(el)!)
     if (el.innerHTML !== v) el.innerHTML = v
   }
   for (const el of root.querySelectorAll<HTMLElement>('[data-i18n-attr]')) {
@@ -2133,8 +2210,8 @@ export function applyI18n(root: ParentNode = document): void {
       const [attr, key] = pair.split(':').map((s) => s.trim())
       if (!attr || !key) continue
       if (!(attr in orig)) orig[attr] = el.getAttribute(attr) ?? ''
-      el.setAttribute(attr, withKeys(DICTS[current][key] ?? es[key] ?? orig[attr]))
+      el.setAttribute(attr, withKeys(lookup(key) ?? orig[attr]))
     }
   }
-  for (const r of document.querySelectorAll<HTMLInputElement>('input[name=lang]')) r.checked = r.value === current
+  for (const s of document.querySelectorAll<HTMLSelectElement>('select[name=lang]')) s.value = current
 }

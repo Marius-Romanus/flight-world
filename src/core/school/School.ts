@@ -1,9 +1,12 @@
-// Modo escuela: ejercicios de un curso de piloto de autogiro con un instructor que pone nota, y la
-// nota de cada toma también en vuelo libre.
+// Modo escuela: los ejercicios del curso de piloto de cada familia de aparatos (autogiro, planeador…) con
+// un instructor que pone nota, y la nota de cada toma también en vuelo libre.
 //
-//  · exercises.ts   los ejercicios (objetivo, condiciones, criterios) y su seguimiento
-//  · site.ts        la pista en uso y su circuito (el real de Casarrubios; en otra pista, genérico)
-//  · LandingRecorder.ts + landingScore.ts   qué pasó en la toma y qué nota merece
+//  · exercise.ts    lo común de un ejercicio y de la escuela de una familia (`SchoolSpec`); los de cada
+//                   familia, en su carpeta (families/gyro/school, families/glider/school)
+//  · site.ts        la pista en uso y su circuito (el real del campo de la escuela: Casarrubios para los
+//                   autogiros, Ocaña para los planeadores; en otra pista, genérico)
+//  · LandingRecorder.ts + landingScore.ts   qué pasó en la toma y qué nota merece (la de cada familia, si
+//                   trae la suya)
 //  · Marks.ts       puertas del circuito y recuadros en la pista
 //  · schoolMenu.ts  pestaña «Escuela» del menú; history.ts, el progreso guardado
 //
@@ -17,14 +20,16 @@ import { saveSettings, type Location, type Settings } from '../config.ts'
 import { locale, onLangChange, t } from '../i18n.ts'
 import type { Controls } from '../sim/controls.ts'
 import type { FlightModel } from '../sim/flight.ts'
+import type { WindSample } from '../sim/wind/LocalWind.ts'
 import { aircraftById, aircraftName } from '../aircraft/catalog.ts'
+import { families } from '../family.ts'
 import type { World } from '../world/World.ts'
-import { exercisesOf, type Criterion, type Ctx, type ExerciseDef, type Runner } from './exercise.ts'
+import { exercisesOf, schoolOf, type Criterion, type Ctx, type ExerciseDef, type Runner } from './exercise.ts'
 import { addAttempt, addLanding, bestScore, loadSchool, saveSchool, type SchoolData } from './history.ts'
 import { LandingRecorder } from './LandingRecorder.ts'
 import { gradeLanding, type LandingGrade, type LandingSample, type RunwayHit } from './landingScore.ts'
 import { Marks } from './Marks.ts'
-import { bearing, genericSite, halfWidthFor, lemtRunwayFor, lemtSite, RwyFrame, type GeoPoint, type Local, type Site } from './site.ts'
+import { bearing, genericSite, halfWidthFor, homeRunwayFor, LEMT_FIELD, RwyFrame, type GeoPoint, type HomeField, type Local, type Site } from './site.ts'
 import './schoolText.ts'
 import './school.css'
 
@@ -51,10 +56,16 @@ export interface SchoolHost {
   replay?: (() => void) | null
   /** la simulación está parada (se está viendo la repetición): el ejercicio espera */
   frozen?: () => boolean
+  /** el aire en el aparato (viento del relieve y térmicas), si se calcula */
+  air?: () => Readonly<WindSample> | null
 }
 
 /** ajustes que un ejercicio cambia y que se devuelven al terminar */
-const KEPT: Array<keyof Settings> = ['locationId', 'customLat', 'customLon', 'customHeading', 'customName', 'mapLocationId', 'start', 'hour', 'windFrom', 'windSpeed', 'turbulence', 'windGustKt', 'fuelPct', 'failures', 'failRandom']
+const KEPT: Array<keyof Settings> = [
+  'locationId', 'customLat', 'customLon', 'customHeading', 'customName', 'mapLocationId', 'start', 'hour', 'windFrom', 'windSpeed', 'turbulence', 'windGustKt', 'fuelPct', 'failures', 'failRandom',
+  // (los que tocan los ejercicios del planeador: lanzamiento, y día, nubes y viento del relieve para las térmicas)
+  'launch', 'winchCable', 'towHeight', 'dayOfYear', 'clouds', 'terrainWind',
+]
 const RESTORE_KEY = 'autogiro.school.restore'
 const DEG = Math.PI / 180
 
@@ -154,6 +165,7 @@ export class School {
     const h = this.host
     if (h.inRoom()) return 'school.room'
     const id = aircraftById(h.settings.aircraft).id
+    if (!schoolOf(id)) return 'school.none'
     if (id === 'wilford') return 'school.noWheels'
     if (def.noseWheelOnly && id === 'cierva') return 'school.noseOnly'
     if (this.data.site === 'here' && !this.active) {
@@ -163,15 +175,35 @@ export class School {
     return null
   }
 
-  /** Pista de Casarrubios en uso: con las condiciones del menú, la que queda contra el viento. */
-  private lemtRunway(def: ExerciseDef): Site {
+  /** Campo de la escuela del aparato elegido (Casarrubios si su familia no tiene escuela). */
+  home(): HomeField {
+    return schoolOf(this.host.settings.aircraft)?.home ?? LEMT_FIELD
+  }
+
+  /** Pista del campo de la escuela en uso: con las condiciones del menú, la que queda contra el viento. */
+  private homeRunway(def: ExerciseDef): Site {
     const s = this.host.settings
-    if (this.data.cond === 'menu' && def.id !== 'crosswind') {
-      const s08 = lemtSite('08')
-      const head = Math.cos((s.windFrom - bearing(s08.a, s08.b)) * DEG)
-      return head >= 0 ? s08 : lemtSite('26')
+    const home = this.home()
+    if (this.data.cond === 'menu' && !def.forceWind) {
+      const s0 = home.site(0)
+      const head = Math.cos((s.windFrom - bearing(s0.a, s0.b)) * DEG)
+      return head >= 0 ? s0 : home.site(1)
     }
-    return lemtSite('26')
+    return home.site(home.exDir)
+  }
+
+  /** Campos conocidos (los de las escuelas): en ellos vale su circuito, también en vuelo libre. */
+  private knownFields(): HomeField[] {
+    return families().flatMap((f) => (f.school ? [f.school.home] : []))
+  }
+
+  /** La pista a→b si es la de un campo conocido, con su circuito. */
+  private knownSite(a: GeoPoint, b: GeoPoint): Site | null {
+    for (const h of this.knownFields()) {
+      const s = homeRunwayFor(h, a, b)
+      if (s) return s
+    }
+    return null
   }
 
   start(id: string): void {
@@ -191,8 +223,8 @@ export class School {
     this.kept = keep
     let site: Site
     let resolved = true
-    if (this.data.site === 'lemt') {
-      site = this.lemtRunway(def)
+    if (this.data.site === 'home') {
+      site = this.homeRunway(def)
       const hdg = bearing(site.a, site.b)
       // la salida, 15 m dentro del extremo de la pista
       const k = 15 / Math.hypot((site.b.lat - site.a.lat) * 111320, (site.b.lon - site.a.lon) * 111320 * Math.cos(site.a.lat * DEG))
@@ -208,13 +240,13 @@ export class School {
       const a = { lat: loc.lat, lon: loc.lon }
       const d = 600
       const b = { lat: a.lat + (d * Math.cos(loc.heading * DEG)) / 111320, lon: a.lon + (d * Math.sin(loc.heading * DEG)) / (111320 * Math.cos(a.lat * DEG)) }
-      site = genericSite(loc.name, a, b, d)
+      site = genericSite(loc.name, a, b, d, this.knownFields(), schoolOf(s.aircraft)?.circuitAgl)
       resolved = false
     }
     s.start = 'runway'
     s.failures = 'none'
     s.failRandom = false
-    if (this.data.cond === 'ex' || def.id === 'crosswind') {
+    if (this.data.cond === 'ex' || def.forceWind) {
       const hdg = bearing(site.a, site.b)
       s.windFrom = Math.round((hdg + def.wind.rel + 360) % 360)
       s.windSpeed = def.wind.kt
@@ -222,9 +254,10 @@ export class School {
       s.turbulence = 0.1
     }
     if (this.data.cond === 'ex') {
-      s.hour = 11
+      s.hour = def.exHour ?? 11
       s.fuelPct = 50
     }
+    def.prepare?.(s, this.data.cond === 'ex')
     this.active = { def, site, resolved, phase: 'placing', runner: null, t: 0 }
     this.result = null
     this.pinned = null
@@ -310,11 +343,11 @@ export class School {
     if (!best) return false
     // sentido: el de la salida o, con las condiciones del menú, el que queda contra el viento
     const hdgAB = bearing(best.a, best.b)
-    const ref = this.data.cond === 'menu' && a.def.id !== 'crosswind' ? this.host.settings.windFrom : loc.heading
+    const ref = this.data.cond === 'menu' && !a.def.forceWind ? this.host.settings.windFrom : loc.heading
     const flip = Math.cos((ref - hdgAB) * DEG) < 0
-    a.site = genericSite(loc.name, flip ? best.b : best.a, flip ? best.a : best.b, best.len)
+    a.site = genericSite(loc.name, flip ? best.b : best.a, flip ? best.a : best.b, best.len, this.knownFields(), schoolOf(this.host.settings.aircraft)?.circuitAgl)
     a.resolved = true
-    if (this.data.cond === 'ex' || a.def.id === 'crosswind') {
+    if (this.data.cond === 'ex' || a.def.forceWind) {
       // el viento del ejercicio, respecto a la pista de verdad
       const s = this.host.settings
       s.windFrom = Math.round((bearing(a.site.a, a.site.b) + a.def.wind.rel + 360) % 360)
@@ -340,7 +373,7 @@ export class School {
       w.frame.geoToWorld(B.lat, B.lon, 0, _b)
       // se toma en el sentido en que se va
       const fwdAB = vel.x * (_b.x - _a.x) + vel.z * (_b.z - _a.z) >= 0
-      const site = lemtRunwayFor(fwdAB ? A : B, fwdAB ? B : A) ?? { id: 'free', name: '', a: fwdAB ? A : B, b: fwdAB ? B : A, hw: halfWidthFor(r.len), displaced: 0, side: -1 as const, circuitAgl: 150 }
+      const site = this.knownSite(fwdAB ? A : B, fwdAB ? B : A) ?? { id: 'free', name: '', a: fwdAB ? A : B, b: fwdAB ? B : A, hw: halfWidthFor(r.len), displaced: 0, side: -1 as const, circuitAgl: 150 }
       f.update(w, site, false)
       const hit = this.hitOn(f, pos, fwd, null)
       if (hit.s > -hit.before - 150 && hit.s < hit.len + 150 && Math.abs(hit.d) < bestD) {
@@ -367,16 +400,16 @@ export class School {
   step(dt: number, ac: FlightModel, ctl: Controls): void {
     const a = this.active
     if (a && (a.phase === 'placing' || a.t <= 0.5)) return
-    // (la nota de la toma mide lo que se le pide a un autogiro: posarse casi parado y con el rotor en
-    // vueltas. Un aparato sin rotor, que toca a 80 km/h, necesita su propio baremo: mientras no lo
-    // tenga su familia, no se le pone nota)
-    if (!ac.rotor) return
+    // (la nota general mide lo que se le pide a un autogiro: posarse casi parado y con el rotor en vueltas.
+    // Un aparato sin rotor necesita el baremo de su familia; si no lo tiene, no se le pone nota)
+    const spec = schoolOf(this.host.settings.aircraft)
+    const grade = spec?.gradeLanding ?? (ac.rotor ? gradeLanding : null)
+    if (!grade) return
     const s = this.rec.step(dt, ac, ctl.pitch, this.host.throttle(), this.locate)
-    if (s) this.onLanding(s)
+    if (s) this.onLanding(s, grade(s, ac))
   }
 
-  private onLanding(s: LandingSample): void {
-    const g = gradeLanding(s)
+  private onLanding(s: LandingSample, g: LandingGrade): void {
     const a = this.active
     if (a) {
       if (a.phase !== 'run' || !a.runner) return
@@ -467,6 +500,7 @@ export class School {
       hdg,
       // (la altitud publicada del circuito manda sobre la lectura: en LEMT, 2500 ft justos)
       altFt: (hh) => (a.site.circuitFt && Math.abs(hh - a.site.circuitAgl) < 0.5 ? a.site.circuitFt : this.host.altimeterFt(f.world(0, 0, hh, _p))),
+      air: this.host.air?.() ?? null,
       nextGate: (i) => this.marks.setNextGate(i),
     }
   }
@@ -475,18 +509,18 @@ export class School {
   private begin(a: Active, w: World): void {
     const f = this.frame
     const def = a.def
-    const st = def.start(f, a.site.side, a.site.circuitAgl)
+    const st = def.start(f, a.site.side, a.site.circuitAgl, a.site)
     f.world(st.s, st.d, 0, _p)
     if (!this.host.place(_p.x, _p.z, (f.heading + st.hdg) % 360, st.agl, st.speed)) return
     this.marks.clear()
-    const gates = def.gates?.(f, a.site.side, a.site.circuitAgl)
+    const gates = def.gates?.(f, a.site.side, a.site.circuitAgl, a.site)
     if (gates) {
       this.marks.setGates(gates)
       this.marks.setNextGate(0)
     }
     for (const [s0, s1, line] of def.boxes?.(f) ?? []) this.marks.addBox(s0, s1, f.hw, line)
     this.marks.update(0, f, w)
-    a.runner = def.make(f, a.site.side, a.site.circuitAgl)
+    a.runner = def.make(f, a.site.side, a.site.circuitAgl, a.site)
     a.phase = 'run'
     a.t = 0
     this.rec.reset(st.agl === null)

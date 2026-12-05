@@ -98,6 +98,16 @@ export class Winch implements Launch {
     ac.notify(key, { m: Math.round(this.releaseAgl), ft: Math.round((this.releaseAgl * 3.28084) / 10) * 10 }, 4)
   }
 
+  /**
+   * Rotura del cable en pleno lanzamiento (el ejercicio de la escuela: el instructor la provoca sin
+   * avisar). El planeador queda suelto, sin el tirón, con el morro muy arriba.
+   */
+  breakCable(ac: Glider): void {
+    if (!this.attached) return
+    this.release(ac, 'broken', 'glider.cableBreak')
+    this.cut = true
+  }
+
   step(dt: number, ac: Glider, ctl: Controls, env: Environment): void {
     const pressed = this.key.pressed(ctl)
     if (!this.attached) {

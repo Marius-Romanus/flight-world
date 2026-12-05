@@ -6,7 +6,7 @@ export interface Attempt {
   t: number
   score: number
   pass: boolean
-  /** pista: 'lemt08', 'lemt26' o 'here' */
+  /** pista: la del campo de la escuela ('lemt26', 'leoc29'…) o 'here' */
   site: string
 }
 
@@ -20,8 +20,8 @@ export interface LandingEntry {
 }
 
 export interface SchoolData {
-  /** pista de los ejercicios: Casarrubios o la de la salida elegida en el menú */
-  site: 'lemt' | 'here'
+  /** pista de los ejercicios: el campo de la escuela de la familia (Casarrubios, Ocaña…) o la de la salida elegida en el menú */
+  site: 'home' | 'here'
   /** condiciones: las del ejercicio o las del menú */
   cond: 'ex' | 'menu'
   /** enseñar la nota de cada toma en vuelo libre */
@@ -36,10 +36,12 @@ const MAX_ATTEMPTS = 30
 const MAX_LANDINGS = 40
 
 export function loadSchool(): SchoolData {
-  const d: SchoolData = { site: 'lemt', cond: 'ex', showGrade: true, attempts: {}, landings: [] }
+  const d: SchoolData = { site: 'home', cond: 'ex', showGrade: true, attempts: {}, landings: [] }
   try {
     const raw = localStorage.getItem(KEY)
     if (raw) Object.assign(d, JSON.parse(raw))
+    // (hasta la escuela de planeadores, el campo de la escuela era siempre Casarrubios y se guardaba así)
+    if ((d.site as string) === 'lemt') d.site = 'home'
   } catch {
     /* sin almacenamiento */
   }

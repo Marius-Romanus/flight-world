@@ -1,12 +1,15 @@
-// Ejercicios de la escuela: lo que es común a todas las familias de aparatos. Cada familia trae los suyos
-// (los del autogiro: families/gyro/school/exercises.ts) y los entrega por el registro (`Family.exercises`);
-// School.ts los prepara, los corre y pone la nota sin saber de qué aparato son.
+// Ejercicios de la escuela: lo que es común a todas las familias de aparatos. Cada familia trae su escuela
+// (`Family.school`: sus ejercicios, su campo y su nota de la toma; la del autogiro en families/gyro/school,
+// la del planeador en families/glider/school) y School.ts los prepara, los corre y pone la nota sin saber
+// de qué aparato son.
 
+import type { Settings } from '../config.ts'
 import type { FlightModel } from '../sim/flight.ts'
+import type { WindSample } from '../sim/wind/LocalWind.ts'
 import { aircraftById } from '../aircraft/catalog.ts'
 import { familyById } from '../family.ts'
 import type { LandingGrade, LandingSample } from './landingScore.ts'
-import type { Gate, Local, RwyFrame } from './site.ts'
+import type { Gate, HomeField, Local, RwyFrame, Site } from './site.ts'
 
 export interface StartPose {
   s: number
@@ -37,6 +40,8 @@ export interface Ctx {
   hdg: number
   /** lectura del altímetro (ft) a una altura h sobre la pista */
   altFt(h: number): number
+  /** el aire en el aparato (viento del relieve y térmicas), si se calcula (ajuste «viento del relieve») */
+  air: Readonly<WindSample> | null
   /** nueva puerta a resaltar */
   nextGate(i: number): void
 }
@@ -91,14 +96,51 @@ export interface ExerciseDef {
   aim?: number
   /** solo triciclos (rueda de morro) */
   noseWheelOnly?: boolean
-  start(f: RwyFrame, side: 1 | -1, H: number): StartPose
-  gates?(f: RwyFrame, side: 1 | -1, H: number): Gate[]
+  /** hora local con las condiciones del ejercicio (si falta, las 11:00) */
+  exHour?: number
+  /** su viento manda también con las condiciones del menú (el ejercicio ES el viento: toma con viento cruzado) */
+  forceWind?: boolean
+  /**
+   * Ajustes propios del ejercicio, tras los generales (`ex`: con las condiciones del ejercicio). Solo puede
+   * tocar los que School.ts devuelve al terminar (`KEPT`).
+   */
+  prepare?(s: Settings, ex: boolean): void
+  // (`site`: la pista en uso, con su circuito: lado, altura y, si la carta la da, su separación)
+  start(f: RwyFrame, side: 1 | -1, H: number, site: Site): StartPose
+  gates?(f: RwyFrame, side: 1 | -1, H: number, site: Site): Gate[]
   /** recuadros pintados en la pista: [s0, s1, raya] */
   boxes?(f: RwyFrame): Array<[number, number, number | null]>
-  make(f: RwyFrame, side: 1 | -1, H: number): Runner
+  make(f: RwyFrame, side: 1 | -1, H: number, site: Site): Runner
+}
+
+/** La escuela de una familia: sus ejercicios, su campo, sus textos y su nota de la toma. */
+export interface SchoolSpec {
+  /** en el orden del curso */
+  exercises: ExerciseDef[]
+  /** campo de la escuela (la otra opción es «Tu salida») */
+  home: HomeField
+  /**
+   * Textos propios (claves de i18n); si faltan, los generales, que son los del autogiro: `intro`
+   * (presentación), `siteNote` (nota del campo), `hereNote` (nota de «Tu salida»), `condNote`
+   * (condiciones del ejercicio) y `condLine` (línea de condiciones de cada ejercicio: {rwy}, {wind},
+   * {hour}, {fuel}).
+   */
+  text?: { intro?: string; siteNote?: string; hereNote?: string; condNote?: string; condLine?: string }
+  /** circuito en otra pista («Tu salida»): altura sobre el campo (m; si falta, 500 ft) */
+  circuitAgl?: number
+  /**
+   * Nota de una toma con un aparato de la familia. Si falta, la general (landingScore.ts), que es la de
+   * un autogiro y solo vale para aparatos con rotor: sin rotor y sin nota propia, las tomas no se puntúan.
+   */
+  gradeLanding?(s: LandingSample, ac: FlightModel): LandingGrade
+}
+
+/** Escuela de la familia de un aparato del catálogo (null si su familia aún no tiene). */
+export function schoolOf(aircraftId: string): SchoolSpec | null {
+  return familyById(aircraftById(aircraftId).family)?.school ?? null
 }
 
 /** Ejercicios de la familia de un aparato del catálogo (ninguno si su familia aún no tiene). */
 export function exercisesOf(aircraftId: string): ExerciseDef[] {
-  return familyById(aircraftById(aircraftId).family)?.exercises ?? []
+  return schoolOf(aircraftId)?.exercises ?? []
 }

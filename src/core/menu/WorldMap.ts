@@ -912,7 +912,7 @@ export class WorldMap {
       const tip = root.querySelector<HTMLElement>('.wm-tip')!
       const cur = root.querySelector<HTMLElement>('.wm-cursor')!
       const geo = this.mouse.inside ? this.pick(this.mouse.x, this.mouse.y) : null
-      cur.textContent = geo ? formatDms(geo.lat, geo.lon, getLang() === 'es' ? 'O' : 'W') : ''
+      cur.textContent = geo ? formatDms(geo.lat, geo.lon, t('geo.west')) : ''
       const m = this.mouse.inside && !this.tween ? this.markerAt(this.mouse.x, this.mouse.y) : null
       this.hover = m
       this.renderer!.domElement.style.cursor = m ? 'pointer' : ''
@@ -1266,7 +1266,7 @@ export class WorldMap {
           ? t('wm.near', { place: st.place })
           : ''
       const facts = [
-        formatDms(lat, lon, getLang() === 'es' ? 'O' : 'W'),
+        formatDms(lat, lon, t('geo.west')),
         elev !== null && !(st.water && !a) ? t('wm.elev', { m: Math.round(Math.max(elev, -500)).toLocaleString(locale()) }) : '',
       ].filter(Boolean)
       const water = !a && st.water
@@ -1417,7 +1417,7 @@ export class WorldMap {
       this.results.push({
         icon: '⌖',
         name: t('wm.goCoords', { lat: coords.lat.toFixed(4), lon: coords.lon.toFixed(4) }),
-        detail: formatDms(coords.lat, coords.lon, getLang() === 'es' ? 'O' : 'W'),
+        detail: formatDms(coords.lat, coords.lon, t('geo.west')),
         go: () => this.goPoint(coords.lat, coords.lon, 15 * KM),
       })
     }

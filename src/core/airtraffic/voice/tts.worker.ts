@@ -4,8 +4,15 @@
 // Las voces no van con el juego (cada una pesa ~77 MB): se bajan del repositorio oficial de Piper
 // en Hugging Face la primera vez que hace falta una y se guardan en la caché del navegador
 // (Cache API), así que después funcionan sin conexión.
-//   español: es_ES-sharvard-medium (2 voces: hombre y mujer)
-//   inglés:  en_US-libritts_r-medium (904 voces)
+//   español:   es_ES-sharvard-medium (2 voces: hombre y mujer, 77 MB)
+//   inglés:    en_US-libritts_r-medium (904 voces, 79 MB)
+//   portugués: pt_PT-tugão-medium (1 voz, 63 MB)
+//   italiano:  it_IT-paola-medium (1 voz, 64 MB)
+//   francés:   fr_FR-mls-medium (125 voces, 77 MB)
+//   alemán:    de_DE-mls-medium (236 voces, 77 MB)
+// Todas las del repositorio v1.0.0 de rhasspy/piper-voices; en la ruta, lo que no es ASCII va ya
+// codificado (la «ã» de tugão: %C3%A3), así que la URL que se pide y la que se guarda en la caché son
+// la misma cadena.
 
 import * as ort from 'onnxruntime-web/wasm'
 import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url'
@@ -18,6 +25,10 @@ const BASE = 'https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/'
 export const VOICES = {
   es: 'es/es_ES/sharvard/medium/es_ES-sharvard-medium',
   en: 'en/en_US/libritts_r/medium/en_US-libritts_r-medium',
+  pt: 'pt/pt_PT/tug%C3%A3o/medium/pt_PT-tug%C3%A3o-medium',
+  it: 'it/it_IT/paola/medium/it_IT-paola-medium',
+  fr: 'fr/fr_FR/mls/medium/fr_FR-mls-medium',
+  de: 'de/de_DE/mls/medium/de_DE-mls-medium',
 } as const
 export type VoiceLang = keyof typeof VOICES
 const CACHE = 'autogiro-voces-radio-v1'

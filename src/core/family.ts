@@ -5,8 +5,8 @@
 //  · src/core      lo común a todos los juegos: el mundo, los gráficos, el tiempo y el viento, la red,
 //                  el tráfico, los menús, la realidad virtual, la repetición…
 //  · src/families  una carpeta por familia de aparatos, con lo que solo es suyo: el modelo de vuelo,
-//                  las fichas y los colores de sus aparatos, su piloto simulado (tráfico aéreo), sus
-//                  ejercicios de la escuela y sus efectos propios.
+//                  las fichas y los colores de sus aparatos, su piloto simulado (tráfico aéreo), su
+//                  escuela y sus efectos propios.
 //  · src/editions.ts  cada juego que se publica (Autogiro, Planeador…): su nombre y qué familias trae.
 //
 // Todas las ediciones llevan el código de todas las familias: así un aparato de otra familia se puede
@@ -21,10 +21,10 @@ import { aircraftById, registerAircraft, type AircraftSpec } from './aircraft/ca
 import type { Settings } from './config.ts'
 import type { HudData } from './hud/Hud.ts'
 import { registerLiveries, type Livery } from './aircraft/liveries.ts'
-import { getLang } from './i18n.ts'
+import { keyed, LANGS, type Lang } from './i18n.ts'
 import type { AirframeBase } from './sim/airframe.ts'
 import type { FlightModel, PilotAid } from './sim/flight.ts'
-import type { ExerciseDef } from './school/exercise.ts'
+import type { SchoolSpec } from './school/exercise.ts'
 
 /** Identificador de cada familia: es también el nombre de su carpeta en src/families y en public/models. */
 export type FamilyId = 'gyro' | 'glider' | 'ultralight'
@@ -94,8 +94,8 @@ export interface Family {
   createFlight(): FlightModel
   /** su ayuda al pilotaje con teclado, si la tiene */
   createAssist?(): PilotAid
-  /** sus ejercicios de la escuela */
-  exercises?: ExerciseDef[]
+  /** su escuela: ejercicios, campo y nota de la toma (school/exercise.ts) */
+  school?: SchoolSpec
   /** lo propio de la familia en la partida (efectos, lanzamiento, panel…) */
   createGame?(deps: GameDeps): FamilyGame
   /**
@@ -113,6 +113,10 @@ const FAMILIES = new Map<FamilyId, Family>()
 export function registerFamily(f: Family): void {
   if (FAMILIES.has(f.id)) throw new Error(`Familia repetida: ${f.id}`)
   FAMILIES.set(f.id, f)
+  // (sus nombres, en la lista de textos que traducir: ver `keyed` en i18n.ts)
+  familyName(f)
+  noun(f, 'es', 'one')
+  noun(f, 'es', 'many')
   registerAircraft(f.id, f.aircraft)
   if (f.liveries) registerLiveries(f.liveries)
 }
@@ -142,15 +146,24 @@ export function airframeOf(aircraftId: string, floats = false): AirframeBase {
  * una sola, «Vuela autogiros y planeadores sobre el mundo real» si son varias. Sale de las familias
  * (su `noun`), no de un texto por juego: añadir una familia a una edición cambia el lema solo.
  */
-export function familiesTagline(ids: FamilyId[]): { es: string; en: string } {
+export function familiesTagline(ids: FamilyId[]): Record<Lang, string> {
   const list = ids.map((id) => FAMILIES.get(id)).filter((f): f is Family => f !== undefined)
-  const say = (lang: 'es' | 'en'): string => {
-    if (list.length === 1) return list[0].noun[lang].one
-    return new Intl.ListFormat(lang, { type: 'conjunction' }).format(list.map((f) => f.noun[lang].many))
+  const out = {} as Record<Lang, string>
+  for (const lang of LANGS) {
+    const what =
+      list.length === 1
+        ? noun(list[0], lang, 'one')
+        : new Intl.ListFormat(lang, { type: 'conjunction' }).format(list.map((f) => noun(f, lang, 'many')))
+    out[lang] = keyed('menu.taglineFmt', { es: 'Vuela {what} sobre el mundo real', en: 'Fly {what} over the real world' }, lang).replace('{what}', what)
   }
-  return { es: `Vuela ${say('es')} sobre el mundo real`, en: `Fly ${say('en')} over the real world` }
+  return out
+}
+
+/** «un autogiro» / «autogiros» en un idioma (los de fuera de es/en, de src/core/locales). */
+function noun(f: Family, lang: Lang, n: 'one' | 'many'): string {
+  return keyed(`family.${f.id}.${n}`, { es: f.noun.es[n], en: f.noun.en[n] }, lang)
 }
 
 export function familyName(f: Family): string {
-  return getLang() === 'en' ? f.name.en : f.name.es
+  return keyed(`family.${f.id}.name`, f.name)
 }

@@ -365,8 +365,8 @@ function renderTable(pads: Gamepad[]): void {
     `<div class="cm-head"><span>${t('ctl.colAction')}</span><span>${t('ctl.colKeys')}</span><span>${t('ctl.colPad')}</span></div>`,
   ]
   for (const g of GROUPS) {
-    // (los mandos propios de una familia, solo en las ediciones que la vuelan)
-    const rows = CONTROLS.filter((c) => c.group === g && (!c.family || canFly(c.family)))
+    // (los mandos propios de una familia, solo en las ediciones que la vuelan; los de desarrollo, con npm run dev)
+    const rows = CONTROLS.filter((c) => c.group === g && (!c.family || canFly(c.family)) && (!c.dev || import.meta.env.DEV))
     if (!rows.length) continue
     out.push(`<section class="cm-group"><h4>${t(`ctlg.${g}`)}</h4>`)
     for (const c of rows) out.push(rowHtml(c.id, pads))
@@ -896,7 +896,7 @@ function renderHelp(): void {
   for (const g of GROUPS) {
     const part: string[] = []
     for (const c of CONTROLS) {
-      if (c.group !== g || c.id === 'pause' || (c.family && !canFly(c.family))) continue
+      if (c.group !== g || c.id === 'pause' || (c.family && !canFly(c.family)) || (c.dev && !import.meta.env.DEV)) continue
       const ks = isAxis(c.id) ? [] : keysOf(c.id)
       const ps = map?.[c.id]
       if (!ks.length && !ps) continue

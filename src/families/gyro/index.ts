@@ -14,6 +14,7 @@ import type { Family } from '../../core/family.ts'
 import { GYRO_AIRCRAFT } from './catalog.ts'
 import { GYRO_LIVERIES } from './liveries.ts'
 import { EXERCISES } from './school/exercises.ts'
+import { LEMT_FIELD } from '../../core/school/site.ts'
 import { airframeById } from './sim/airframes.ts'
 import { PilotAssist } from './sim/assist.ts'
 import { Autogyro } from './sim/autogyro.ts'
@@ -28,6 +29,7 @@ export const GYRO: Family = {
   airframe: airframeById,
   createFlight: () => new Autogyro(),
   createAssist: () => new PilotAssist(),
-  exercises: EXERCISES,
+  // (la escuela en Casarrubios, con la nota de la toma general, que es la de un autogiro)
+  school: { exercises: EXERCISES, home: LEMT_FIELD },
   floatKit: (id) => FLOAT_KITS[id],
 }

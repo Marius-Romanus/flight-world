@@ -9,7 +9,7 @@
 // ese fondo no se leería).
 
 import { Color, type Mesh, type MeshStandardMaterial, type Object3D } from 'three'
-import { getLang } from '../i18n.ts'
+import { keyed } from '../i18n.ts'
 
 export type Finish = 'gloss' | 'metallic' | 'matte'
 
@@ -64,6 +64,8 @@ const LIVERIES: Record<string, Livery[]> = {}
 /** Apunta los colores de los aparatos de una familia (src/core/family.ts). */
 export function registerLiveries(byAircraft: Record<string, Livery[]>): void {
   Object.assign(LIVERIES, byAircraft)
+  // (sus nombres, en la lista de textos que traducir)
+  for (const list of Object.values(byAircraft)) for (const l of list) liveryName(l)
 }
 
 /** Colores de un aparato (el primero, el del modelo); vacío si no tiene selector. */
@@ -87,7 +89,8 @@ export function liveryBySeed(aircraftId: string, seed: number): Livery | null {
 }
 
 export function liveryName(l: Livery): string {
-  return getLang() === 'en' ? l.en : l.es
+  // la clave es el nombre en inglés: el mismo color se llama igual en todos los aparatos
+  return keyed(`livery.${l.en}`, l)
 }
 
 interface Base {

@@ -490,6 +490,10 @@ export class WindField {
     L.z0 = s.z0
     L.lift = s.lift
     L.thermal = s.thermal
+    L.thE = s.thE
+    L.thN = s.thN
+    L.thRadius = s.thRadius
+    L.thPeak = s.thPeak
     L.speedUp = s.speedUp
     L.lee = s.lee
     L.shelter = s.shelter

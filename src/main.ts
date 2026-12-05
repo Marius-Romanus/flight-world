@@ -19,7 +19,7 @@ import {
 } from 'three'
 import { SkyMaterial } from '@takram/three-atmosphere'
 import { LOCATIONS, loadSettings, locationName, locationNote, saveSettings, type Location, type Quality, type Settings } from './core/config.ts'
-import { addStrings, applyI18n, getLang, locale, onLangChange, setLang, t, type Lang } from './core/i18n.ts'
+import { addStrings, applyI18n, getLang, keyed, LANGS, locale, missingKeys, onLangChange, setLang, t, type Lang } from './core/i18n.ts'
 import { Graphics, LIGHT_LAYER } from './core/render/Graphics.ts'
 import { usesIgnTerrain, World, type GroundSample } from './core/world/World.ts'
 import { hasIgnTerrain } from './core/world/HeightSource.ts'
@@ -73,18 +73,30 @@ const KT = 0.514444
 const GROUND_ALBEDO = new Color(0.18, 0.17, 0.14)
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 
+// Telemetría (F3) y fps de la barra de arriba: solo con `npm run dev`; las versiones publicadas
+// (instaladores de Windows y Linux, Steam) no los enseñan.
+const DEV = import.meta.env.DEV
+
 // Edición del juego (src/editions.ts): la elige la compilación con VITE_EDITION. Fija qué familias de
 // aparatos salen en el hangar, el nombre de la barra de arriba y el título de la página.
 const EDITION = EDITIONS[(import.meta.env.VITE_EDITION as string | undefined) ?? DEFAULT_EDITION] ?? EDITIONS[DEFAULT_EDITION]
 setEdition(EDITION)
-if (EDITION.title) {
-  addStrings('es', { 'doc.title': EDITION.title.es })
-  addStrings('en', { 'doc.title': EDITION.title.en })
-}
+// (los títulos de todas las ediciones entran en la lista de textos que traducir: `keyed` en i18n.ts)
+for (const e of Object.values(EDITIONS)) if (e.title) keyed(`edition.${e.id}.title`, e.title)
+const editionTitle = EDITION.title
+if (editionTitle) for (const l of LANGS) addStrings(l, { 'doc.title': keyed(`edition.${EDITION.id}.title`, editionTitle, l) })
 // el lema del menú nombra las familias que se pueden pilotar en esta edición (src/core/family.ts)
 const TAGLINE = familiesTagline(EDITION.families)
-addStrings('es', { 'menu.tagline': TAGLINE.es })
-addStrings('en', { 'menu.tagline': TAGLINE.en })
+for (const l of LANGS) addStrings(l, { 'menu.tagline': TAGLINE[l] })
+// en desarrollo, aviso de los textos sin traducir a los idiomas de src/core/locales (salen en inglés)
+if (DEV)
+  setTimeout(() => {
+    for (const l of LANGS) {
+      if (l === 'es' || l === 'en') continue
+      const { missing, extra } = missingKeys(l)
+      if (missing.length || extra.length) console.warn(`[i18n] ${l}: ${missing.length} textos sin traducir, ${extra.length} que ya no se usan`, { missing, extra })
+    }
+  }, 0)
 $('brand').textContent = EDITION.name.toUpperCase()
 // (el rótulo del menú)
 const menuWord = document.querySelector<HTMLElement>('#menu .m-word')
@@ -220,7 +232,7 @@ class App {
     const container = $('app')
     this.gfx = new Graphics(container)
     this.telemetry = new Telemetry(this.gfx.renderer)
-    this.telemetry.visible = this.settings.telemetry
+    this.telemetry.visible = DEV && this.settings.telemetry
     this.gfx.renderer.toneMappingExposure = this.settings.exposure
     this.gfx.sunLight.shadow.camera.layers.enable(SHADOW_ONLY_LAYER)
     this.gfx.scene.add(this.view.root)
@@ -311,6 +323,8 @@ class App {
       // «Ver repetición de la toma»: la repetición se abre sola unos segundos antes del último contacto
       replay: () => void this.replay.open(),
       frozen: () => this.replay.frozen,
+      // (las térmicas solo existen con el viento del relieve: src/core/world/WindField.ts)
+      air: () => (this.settings.terrainWind ? this.windField.last : null),
     })
 
     // realidad virtual (src/core/vr): la sesión, su interfaz y la vuelta a la pantalla normal
@@ -489,6 +503,7 @@ class App {
       this.rotorBrake = false
     }
     this.ac.setGear(agl === null, true)
+    this.input.airbrake = 0
     this.input.trim = 0
     this.input.keyStick = 0
     this.assist?.reset()
@@ -1281,7 +1296,7 @@ class App {
           this.rig.zoom(1)
           break
         case 'telemetry':
-          this.setTelemetry(!this.telemetry.visible)
+          if (DEV) this.setTelemetry(!this.telemetry.visible)
           break
         // (con el teclado los atienden el multijugador y la repetición; estos llegan del mando)
         case 'tags':
@@ -1411,7 +1426,7 @@ class App {
     // hilo de guiñada (siempre) y panel de instrumentos 3D (en cabina o con la cámara cerca)
     this.view.cockpit.update(dt, ac, this.wv, this.gfx.camera.position, this.hud, hd, this.rig.mode === 'cockpit' || this.gfx.camera.position.distanceTo(ac.pos) < 6)
     const st = $('status')
-    const txt = `${this.location ? locationName(this.location) : ''} · ${geo.lat.toFixed(4)}° ${geo.lon.toFixed(4)}° · ${Math.round(altFt)} ft · ${Math.round(this.fps)} fps`
+    const txt = `${this.location ? locationName(this.location) : ''} · ${geo.lat.toFixed(4)}° ${geo.lon.toFixed(4)}° · ${Math.round(altFt)} ft${DEV ? ` · ${Math.round(this.fps)} fps` : ''}`
     if (st.textContent !== txt && Math.random() < 0.2) st.textContent = txt
   }
 
@@ -1614,6 +1629,8 @@ class App {
     bindCheck('mouseStick')
     const telOpt = $('telemetry-opt') as HTMLInputElement
     telOpt.checked = s.telemetry
+    // (la fila se queda en la página, oculta: la realidad virtual se coloca detrás de ella)
+    if (!DEV) telOpt.closest('label')!.style.display = 'none'
     telOpt.addEventListener('change', () => this.setTelemetry(telOpt.checked))
 
     $('btn-fly').addEventListener('click', () => this.fly())
@@ -1635,8 +1652,8 @@ class App {
     for (const b of document.querySelectorAll<HTMLButtonElement>('[data-close]'))
       b.addEventListener('click', () => $(b.dataset.close!).classList.add('hidden'))
     // idioma (src/core/i18n.ts): se guarda en este navegador
-    for (const r of document.querySelectorAll<HTMLInputElement>('input[name=lang]'))
-      r.addEventListener('change', () => r.checked && setLang(r.value as Lang))
+    for (const s of document.querySelectorAll<HTMLSelectElement>('select[name=lang]'))
+      s.addEventListener('change', () => setLang(s.value as Lang))
     onLangChange(() => {
       this.guide.refresh()
       this.localizeMenu()

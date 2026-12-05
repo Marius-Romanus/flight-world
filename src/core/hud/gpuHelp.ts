@@ -2,7 +2,7 @@
 // Se muestran en el menú (Gráficos y mandos) y en la guía de «Jugar por Internet», porque
 // quien entra por un enlace no tiene el README.
 
-import { getLang } from '../i18n.ts'
+import { addStrings, t } from '../i18n.ts'
 
 export const GPU_HELP_HTML = `
   <ol class="gpu-steps">
@@ -31,7 +31,7 @@ const GPU_HELP_HTML_EN = `
       list (if it isn't there: <i>Add desktop app</i> → <code>chrome.exe</code>), open it and under
       <i>GPU preference</i> choose <b>High performance</b>.<br />
       <b>Windows 10:</b> <i>Settings → System → Display → Graphics settings</i> → Browse →
-      <code>C:\Program Files\Google\Chrome\Application\chrome.exe</code> → Options → <b>High performance</b>.</li>
+      <code>C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe</code> → Options → <b>High performance</b>.</li>
     <li>If nothing changes, force it in the graphics card software too:
       <b>NVIDIA</b>: <i>NVIDIA Control Panel → Manage 3D settings → Program settings</i> →
       Chrome → <i>High-performance NVIDIA processor</i>.
@@ -44,7 +44,10 @@ const GPU_HELP_HTML_EN = `
       NVIDIA or AMD card is listed. This menu also tells you which GPU the game is using.</li>
   </ol>`
 
+addStrings('es', { 'help.gpu': GPU_HELP_HTML })
+addStrings('en', { 'help.gpu': GPU_HELP_HTML_EN })
+
 /** Los pasos en el idioma de la interfaz. */
 export function gpuHelpHtml(): string {
-  return getLang() === 'en' ? GPU_HELP_HTML_EN : GPU_HELP_HTML
+  return t('help.gpu')
 }

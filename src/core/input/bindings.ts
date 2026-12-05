@@ -12,7 +12,7 @@
 //   dirección (−1 arriba, luego en el sentido de las agujas del reloj) y más de 1 en reposo.
 // La lectura de los mandos está en pads.ts; la pantalla para cambiarlos, en menu/controlsMenu.ts.
 
-import { getLang, setKeyResolver } from '../i18n.ts'
+import { addStrings, getLang, has, setKeyResolver, t } from '../i18n.ts'
 import type { Settings } from '../config.ts'
 import type { FamilyId } from '../family.ts'
 
@@ -82,6 +82,8 @@ export interface CtlDef {
   ext?: boolean
   /** mando propio de una familia de aparatos: solo sale en las ediciones que la vuelan */
   family?: FamilyId
+  /** mando de desarrollo: solo sale con `npm run dev`, no en las versiones publicadas */
+  dev?: boolean
 }
 
 /** Origen de un mando en un mando de juego. */
@@ -171,7 +173,7 @@ export const CONTROLS: CtlDef[] = [
   k('guide', 'press', 'game', ['KeyG']),
   k('help', 'press', 'game', ['F1']),
   k('replay', 'press', 'game', ['F4'], { ext: true }),
-  k('telemetry', 'press', 'game', ['F3']),
+  k('telemetry', 'press', 'game', ['F3'], { dev: true }),
   k('reset', 'press', 'game', ['Backspace']),
   k('vrCenter', 'press', 'game', ['F8']),
   k('pause', 'press', 'game', ['Escape'], { fixed: true }),
@@ -420,6 +422,31 @@ const KEY_NAMES_EN: Record<string, string> = {
   NumpadDivide: 'Num /',
   NumpadDecimal: 'Num .',
 }
+// los nombres de teclas, como textos del juego (los demás idiomas, en src/core/locales)
+const keyDict = (m: Record<string, string>) => Object.fromEntries(Object.entries(m).filter(([k]) => !/^Arrow/.test(k)).map(([k, v]) => [`keyname.${k}`, v]))
+addStrings('es', { ...keyDict(KEY_NAMES_ES), 'keyname.numpadDigit': '{n} (num.)' })
+addStrings('en', { ...keyDict({ ...KEY_NAMES_ES, ...KEY_NAMES_EN }), 'keyname.numpadDigit': 'Num {n}' })
+addStrings('es', {
+  'pad.dpad': 'Cruceta {n}',
+  'pad.button': 'Botón {n}',
+  'pad.axis': 'Eje {n}',
+  'pad.hat': 'Seta',
+  'pad.stick0': 'Stick izq. ↔',
+  'pad.stick1': 'Stick izq. ↕',
+  'pad.stick2': 'Stick dcho. ↔',
+  'pad.stick3': 'Stick dcho. ↕',
+})
+addStrings('en', {
+  'pad.dpad': 'D-pad {n}',
+  'pad.button': 'Button {n}',
+  'pad.axis': 'Axis {n}',
+  'pad.hat': 'Hat',
+  'pad.stick0': 'Left stick ↔',
+  'pad.stick1': 'Left stick ↕',
+  'pad.stick2': 'Right stick ↔',
+  'pad.stick3': 'Right stick ↕',
+})
+
 /** rótulo en un teclado de EE. UU. de las teclas de signos (sin mapa de teclado) */
 const US_SIGNS: Record<string, string> = {
   Backquote: '`',
@@ -438,17 +465,16 @@ const US_SIGNS: Record<string, string> = {
 
 /** Nombre de una tecla como la rotula el teclado del jugador. */
 export function keyLabel(code: string): string {
-  const es = getLang() === 'es'
-  const named = (es ? KEY_NAMES_ES : KEY_NAMES_EN)[code] ?? KEY_NAMES_ES[code]
-  if (named && !/^Arrow/.test(code)) return named
   if (/^Arrow/.test(code)) return KEY_NAMES_ES[code]
+  if (has(`keyname.${code}`)) return t(`keyname.${code}`)
   const m = layoutMap?.get(code)
   if (m && m.trim()) return m.length === 1 ? m.toUpperCase() : m
   if (/^Key[A-Z]$/.test(code)) return code.slice(3)
   if (/^Digit\d$/.test(code)) return code.slice(5)
-  if (/^Numpad\d$/.test(code)) return es ? `${code.slice(6)} (num.)` : `Num ${code.slice(6)}`
+  if (/^Numpad\d$/.test(code)) return t('keyname.numpadDigit', { n: code.slice(6) })
   if (/^F\d+$/.test(code)) return code
-  if (code === 'Backquote' && es && !layoutMap) return 'º'
+  // (sin mapa de teclado: en español se supone el teclado español, que ahí tiene la º)
+  if (code === 'Backquote' && getLang() === 'es' && !layoutMap) return 'º'
   return US_SIGNS[code] ?? code
 }
 
@@ -604,29 +630,24 @@ export function padName(gp: { id: string }): string {
 }
 
 const STD_BTN = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', '↑', '↓', '←', '→', 'Xbox']
-const STD_AXIS_ES = ['Stick izq. ↔', 'Stick izq. ↕', 'Stick dcho. ↔', 'Stick dcho. ↕']
-const STD_AXIS_EN = ['Left stick ↔', 'Left stick ↕', 'Right stick ↔', 'Right stick ↕']
 const HAT_ARROW = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖']
 
 /** Nombre de un botón del mando (1, 2… como en el panel de Windows; A, B, LB… en uno tipo Xbox). */
 export function buttonName(gp: { mapping: string }, i: number): string {
-  const es = getLang() === 'es'
   if (gp.mapping === 'standard' && i < STD_BTN.length) {
     const n = STD_BTN[i]
-    return i >= 12 && i <= 15 ? `${es ? 'Cruceta' : 'D-pad'} ${n}` : n
+    return i >= 12 && i <= 15 ? t('pad.dpad', { n }) : n
   }
-  return `${es ? 'Botón' : 'Button'} ${i + 1}`
+  return t('pad.button', { n: i + 1 })
 }
 
 export function axisName(gp: { mapping: string }, i: number): string {
-  const es = getLang() === 'es'
-  if (gp.mapping === 'standard' && i < 4) return (es ? STD_AXIS_ES : STD_AXIS_EN)[i]
-  return `${es ? 'Eje' : 'Axis'} ${i + 1}`
+  if (gp.mapping === 'standard' && i < 4) return t(`pad.stick${i}`)
+  return t('pad.axis', { n: i + 1 })
 }
 
 export function hatName(i: number, hats: number): string {
-  const es = getLang() === 'es'
-  const n = es ? 'Seta' : 'Hat'
+  const n = t('pad.hat')
   return hats > 1 ? `${n} ${i + 1}` : n
 }
 

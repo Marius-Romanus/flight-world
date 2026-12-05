@@ -53,7 +53,7 @@ import { flattenSea } from './seaLevel.ts'
 import { skipEsriPlaceholders } from './esriImagery.ts'
 import { fixIgnAvailability, hasIgnTerrain, QMHeightSource, TerrariumHeightSource, type HeightSource } from './HeightSource.ts'
 import type { Quality, Settings } from '../config.ts'
-import { getLang } from '../i18n.ts'
+import { t } from '../i18n.ts'
 import { setWeatheringQuality } from '../render/weathering.ts'
 
 // estados de carga de una tesela (constants.js de la librería, que sus tipos no exportan)
@@ -228,21 +228,15 @@ export class World {
       }
       const ign = usesIgnTerrain(this.settings, lat, lon)
       this.terrainKind = ign ? 'ign' : 'terrarium'
-      const en = getLang() === 'en'
-      const relief = `${en ? 'Terrain' : 'Relieve'}: ${ign ? 'MDT05 © IGN (scne.es)' : 'Mapzen/AWS Terrain Tiles'}`
+      const relief = `${t('attr.terrain')}: ${ign ? 'MDT05 © IGN (scne.es)' : 'Mapzen/AWS Terrain Tiles'}`
       this.imageryName =
         (src === 'pnoa'
-          ? `${en ? 'PNOA orthophoto' : 'Ortofoto PNOA'} © Instituto Geográfico Nacional (scne.es) · ${relief}`
-          : `${en ? 'Imagery' : 'Imágenes'} © Esri, Maxar, Earthstar Geographics · ${relief}`) +
+          ? `${t('attr.pnoa')} © Instituto Geográfico Nacional (scne.es) · ${relief}`
+          : `${t('attr.imagery')} © Esri, Maxar, Earthstar Geographics · ${relief}`) +
         // (el agua —dónde hay mar, lagos y ríos— también sale de OpenStreetMap, haya edificios o no)
-        (this.settings.buildings
-          ? en
-            ? ' · Buildings and water © OpenStreetMap contributors (OpenFreeMap)'
-            : ' · Edificios y agua © colaboradores de OpenStreetMap (OpenFreeMap)'
-          : en
-            ? ' · Water © OpenStreetMap contributors (OpenFreeMap)'
-            : ' · Agua © colaboradores de OpenStreetMap (OpenFreeMap)') +
-        (this.settings.buildings && this.settings.catastro && spain ? (en ? ' and Dirección General del Catastro' : ' y Dirección General del Catastro') : '')
+        ' · ' +
+        t(this.settings.buildings ? 'attr.buildingsWater' : 'attr.water') +
+        (this.settings.buildings && this.settings.catastro && spain ? ` ${t('attr.catastro')}` : '')
       if (ign) {
         tiles = new TilesRenderer(IGN_QM)
         tiles.registerPlugin(new IgnAvailabilityPlugin())
@@ -548,8 +542,7 @@ export class World {
     } else {
       text = this.imageryName
       if (this.power?.enabled && this.power.towerCount > 0) {
-        const en = getLang() === 'en'
-        text += (en ? ' · Power lines © OpenStreetMap contributors' : ' · Tendidos © colaboradores de OpenStreetMap') + (this.power.usingOpenInfraMap ? ' (OpenInfraMap)' : '')
+        text += ` · ${t('attr.power')}` + (this.power.usingOpenInfraMap ? ' (OpenInfraMap)' : '')
       }
     }
     if (this.attributionEl.textContent !== text) this.attributionEl.textContent = text

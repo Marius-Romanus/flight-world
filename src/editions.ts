@@ -17,6 +17,7 @@ export const EDITIONS: Record<string, Edition> = {
   autogiro: {
     id: 'autogiro',
     name: 'Autogiro',
+    icon: 'src-tauri/icons/app-icon.svg',
     families: ['gyro'],
     ready: true,
   },
@@ -25,6 +26,7 @@ export const EDITIONS: Record<string, Edition> = {
     id: 'planeador',
     name: 'Planeador',
     title: { es: 'Planeador · Simulador sobre el mundo real', en: 'Planeador · Glider simulator over the real world' },
+    icon: 'src-tauri/icons/planeador/app-icon.svg',
     families: ['glider'],
     // (ya tiene un planeador que volar: se puede compilar su versión web; su instalador aún no existe)
     ready: true,
@@ -33,6 +35,8 @@ export const EDITIONS: Record<string, Edition> = {
     id: 'ultraligero',
     name: 'Ultraligero',
     title: { es: 'Ultraligero · Simulador sobre el mundo real', en: 'Ultraligero · Ultralight simulator over the real world' },
+    // (sin icono propio todavía: lleva el de Autogiro)
+    icon: 'src-tauri/icons/app-icon.svg',
     families: ['ultralight'],
     ready: false,
   },

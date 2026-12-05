@@ -41,6 +41,35 @@ export interface Site {
   circuitAgl: number
   /** altitud publicada del circuito (ft AMSL), si la hay */
   circuitFt?: number
+  /** separación del tramo de viento en cola (m), si es la de una carta; si no, la del ejercicio */
+  circuitWidth?: number
+}
+
+/**
+ * Campo de una escuela (`SchoolSpec.home`, school/exercise.ts): el de los autogiros es Casarrubios; el de
+ * los planeadores, Ocaña (families/glider/school/field.ts). Sus dos sentidos de pista con su circuito.
+ */
+export interface HomeField {
+  /** como se guarda en los intentos: `<id>` + designación de la pista ('lemt26') */
+  id: string
+  /** nombre en el selector de la escuela («Casarrubios (LEMT)») */
+  label: string
+  /** designaciones de los dos sentidos, en el orden de `site` («08», «26») */
+  rwys: [string, string]
+  /** pista en uso en uno de los dos sentidos */
+  site(dir: 0 | 1): Site
+  /** sentido de las condiciones del ejercicio (con viento flojo de cara) */
+  exDir: 0 | 1
+}
+
+/** ¿Es a→b una de las pistas de ese campo? (para aplicarle su circuito también en vuelo libre) */
+export function homeRunwayFor(h: HomeField, a: GeoPoint, b: GeoPoint): Site | null {
+  for (const dir of [0, 1] as const) {
+    const s = h.site(dir)
+    const near = (p: GeoPoint, q: GeoPoint) => Math.abs(p.lat - q.lat) < 0.0012 && Math.abs(p.lon - q.lon) < 0.0016
+    if (near(a, s.a) && near(b, s.b)) return s
+  }
+  return null
 }
 
 const LEMT_W: GeoPoint = { lat: 40.2339443, lon: -4.0324438 }
@@ -63,12 +92,18 @@ export function lemtSite(rwy: '08' | '26'): Site {
   }
 }
 
+/** Casarrubios como campo de la escuela de autogiros: con viento flojo del oeste, la 26. */
+export const LEMT_FIELD: HomeField = {
+  id: 'lemt',
+  label: 'Casarrubios (LEMT)',
+  rwys: ['08', '26'],
+  site: (dir) => lemtSite(dir === 0 ? '08' : '26'),
+  exDir: 1,
+}
+
 /** ¿Es la pista de Casarrubios? (para aplicarle su umbral desplazado y su circuito también en vuelo libre) */
 export function lemtRunwayFor(a: GeoPoint, b: GeoPoint): Site | null {
-  const near = (p: GeoPoint, q: GeoPoint) => Math.abs(p.lat - q.lat) < 0.0012 && Math.abs(p.lon - q.lon) < 0.0016
-  if (near(a, LEMT_W) && near(b, LEMT_E)) return lemtSite('08')
-  if (near(a, LEMT_E) && near(b, LEMT_W)) return lemtSite('26')
-  return null
+  return homeRunwayFor(LEMT_FIELD, a, b)
 }
 
 /** Ancho probable de una pista según su longitud (el mapa no lo trae): como world/Runways.ts. */
@@ -76,9 +111,16 @@ export function halfWidthFor(len: number): number {
   return (len < 600 ? 18 : len < 1300 ? 26 : len < 2000 ? 30 : len < 3000 ? 45 : 60) / 2
 }
 
-/** Circuito genérico: a izquierdas, 500 ft sobre el campo. */
-export function genericSite(name: string, a: GeoPoint, b: GeoPoint, len: number): Site {
-  return lemtRunwayFor(a, b) ?? { id: 'here', name, a, b, hw: halfWidthFor(len), displaced: 0, side: -1, circuitAgl: 500 * FT }
+/**
+ * Circuito genérico: a izquierdas, 500 ft sobre el campo (o a la altura que diga la familia), salvo en
+ * un campo conocido (`known`: el de la escuela), que lleva el suyo.
+ */
+export function genericSite(name: string, a: GeoPoint, b: GeoPoint, len: number, known: HomeField[] = [LEMT_FIELD], circuitAgl = 500 * FT): Site {
+  for (const h of known) {
+    const s = homeRunwayFor(h, a, b)
+    if (s) return s
+  }
+  return { id: 'here', name, a, b, hw: halfWidthFor(len), displaced: 0, side: -1, circuitAgl }
 }
 
 /** Rumbo verdadero (grados) de a hacia b. */
@@ -180,6 +222,8 @@ export interface Gate {
   td: number
   /** se comprueba la altura del circuito al pasar */
   level: boolean
+  /** medio alto del marco (m): la ventana de alturas que vale; si falta, la de `GATE` */
+  hh?: number
 }
 
 /** ancho y alto de una puerta (m) y lo que se admite fuera de ella */

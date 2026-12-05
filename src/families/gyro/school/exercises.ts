@@ -583,6 +583,7 @@ export const EXERCISES: ExerciseDef[] = [
     syllabus: 'Ex 17',
     // 10 kt a 70° por la derecha: 9 kt de través (el MTOsport tiene demostrados 22)
     wind: { rel: 70, kt: 10 },
+    forceWind: true,
     landing: true,
     wantRunway: true,
     start: onFinal,

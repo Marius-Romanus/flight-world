@@ -4,7 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Autogiro · Simulador sobre el mundo real</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024'%3E%3Cdefs%3E%3Cmask id='cut'%3E%3Crect width='1024' height='1024' fill='%23fff'/%3E%3Cpath d='M318 548 C340 515 378 498 425 494 L438 548 Z' fill='%23000'/%3E%3C/mask%3E%3C/defs%3E%3Crect x='16' y='16' width='992' height='992' fill='%230d0d0d'/%3E%3Crect x='70' y='70' width='884' height='884' fill='none' stroke='%23f6c400' stroke-width='44'/%3E%3Cg transform='translate(512 512) scale(0.84) translate(-512 -498)' fill='%23f6c400' stroke='%23f6c400' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M118 262 L906 330' stroke-width='36' fill='none'/%3E%3Ccircle cx='526' cy='296' r='32' stroke='none'/%3E%3Cpath d='M526 300 L552 520' stroke-width='36' fill='none'/%3E%3Cpath d='M560 612 L830 612' stroke-width='28' fill='none'/%3E%3Cpath d='M800 628 L822 452 L878 452 L892 628 Z' stroke-width='10'/%3E%3Cpath d='M770 630 L912 630' stroke-width='24' fill='none'/%3E%3Cellipse cx='664' cy='560' rx='17' ry='124' stroke='none'/%3E%3Cpath d='M500 630 L566 720' stroke-width='22' fill='none'/%3E%3Cpath d='M300 630 L300 708' stroke-width='20' fill='none'/%3E%3Ccircle cx='566' cy='734' r='44' stroke='none'/%3E%3Ccircle cx='300' cy='722' r='32' stroke='none'/%3E%3Cpath mask='url(%23cut)' stroke='none' d='M226 612 C236 548 312 492 420 482 C520 474 616 500 632 548 L630 612 C578 650 340 662 226 612 Z'/%3E%3C/g%3E%3C/svg%3E" />
+    <!-- icono de la pestaña: el de la edición (src/editions.ts), lo pone vite.config.ts -->
+    <!-- edition:favicon -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet" />
@@ -62,29 +63,8 @@
     <div id="menu" class="overlay" data-tab="aparato" data-screen="main">
       <header class="m-head">
         <div class="m-brand">
-          <!-- la misma silueta que el icono de la app (src-tauri/icons/app-icon.svg) -->
-          <svg class="m-logo" viewBox="96 236 832 554" aria-hidden="true">
-            <defs>
-              <mask id="m-logo-cut">
-                <rect x="96" y="236" width="832" height="554" fill="#fff" />
-                <path d="M318 548 C340 515 378 498 425 494 L438 548 Z" fill="#000" />
-              </mask>
-            </defs>
-            <g fill="currentColor" stroke="currentColor" stroke-linecap="square">
-              <path d="M118 262 L906 330" stroke-width="36" fill="none" />
-              <circle cx="526" cy="296" r="32" stroke="none" />
-              <path d="M526 300 L552 520" stroke-width="36" fill="none" />
-              <path d="M560 612 L830 612" stroke-width="28" fill="none" />
-              <path d="M800 628 L822 452 L878 452 L892 628 Z" stroke-width="10" />
-              <path d="M770 630 L912 630" stroke-width="24" fill="none" />
-              <ellipse cx="664" cy="560" rx="17" ry="124" stroke="none" />
-              <path d="M500 630 L566 720" stroke-width="22" fill="none" />
-              <path d="M300 630 L300 708" stroke-width="20" fill="none" />
-              <circle cx="566" cy="734" r="44" stroke="none" />
-              <circle cx="300" cy="722" r="32" stroke="none" />
-              <path mask="url(#m-logo-cut)" stroke="none" d="M226 612 C236 548 312 492 420 482 C520 474 616 500 632 548 L630 612 C578 650 340 662 226 612 Z" />
-            </g>
-          </svg>
+          <!-- la silueta del icono de la edición (src/editions.ts): la pone vite.config.ts -->
+          <!-- edition:logo -->
           <div>
             <h1 class="m-word">AUTOGIRO</h1>
             <p class="m-tagline" data-i18n="menu.tagline">Vuela un autogiro sobre el mundo real</p>
@@ -106,11 +86,17 @@
         </div>
 
         <div class="m-right">
-          <div class="m-lang" role="radiogroup" aria-label="Idioma · Language" title="Idioma · Language">
-            <label><input type="radio" name="lang" value="es" /><span>ES</span></label>
-            <label><input type="radio" name="lang" value="en" /><span>EN</span></label>
-          </div>
-          <button type="button" class="m-icon" id="btn-settings" data-screen="settings">
+          <label class="m-lang" title="Idioma · Language">
+            <select name="lang" aria-label="Idioma · Language">
+              <option value="es">Español</option>
+              <option value="en">English</option>
+              <option value="pt">Português</option>
+              <option value="it">Italiano</option>
+              <option value="fr">Français</option>
+              <option value="de">Deutsch</option>
+            </select>
+          </label>
+          <button type="button" class="m-icon" id="btn-settings" data-screen="settings" title="Ajustes" data-i18n-attr="title:menu.settings">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="3.2" stroke-dasharray="3.1 3.18" /><circle cx="12" cy="12" r="6.2" fill="none" stroke="currentColor" stroke-width="2" /><circle cx="12" cy="12" r="2.2" fill="currentColor" /></svg>
             <span data-i18n="menu.settings">Ajustes</span>
           </button>
