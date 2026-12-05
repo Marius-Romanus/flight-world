@@ -1,0 +1,121 @@
+<!doctype html>
+<!-- Portada y tarjetas del README de este repositorio (docs/img/), estilo «Pista», como la cabecera de
+     cada juego (tools/readme-cabecera.html).
+       ?tipo=portada&fondo=<captura>            portada de Flight World, 1600×440 (portada.png)
+       ?tipo=autogiro&fondo=<captura 16:9>      tarjeta de un juego, 800×450 (juego-autogiro.png)
+       ?tipo=planeador&fondo=<captura 16:9>     (juego-planeador.png)
+     Con #en, en inglés (…-en.png). `foco=x% y%` mueve el encuadre de la foto.
+     Se abre en Chrome y se guarda la captura del recuadro (DESARROLLO.md, «Capturas del README»). -->
+<html>
+<head>
+<meta charset="utf-8" />
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet" />
+<style>
+  html, body { margin: 0; background: #0d0d0d; }
+  .b { position: relative; overflow: hidden; background: #0d0d0d; color: #fff; font-family: Barlow, sans-serif; }
+  .photo { position: absolute; background: var(--fondo) var(--foco, 62% 42%) / cover no-repeat; }
+  .bar { position: absolute; left: 0; right: 0; bottom: 0; background: #f6c400; }
+
+  /* portada: como la cabecera de Autogiro, con los iconos de los juegos apilados */
+  .portada { width: 1600px; height: 440px; }
+  .portada .photo { right: 0; top: 0; width: 1000px; height: 100%; }
+  .portada .photo::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(90deg, #0d0d0d 0%, rgba(13,13,13,0.85) 18%, rgba(13,13,13,0.25) 55%, rgba(13,13,13,0) 100%);
+  }
+  .portada .txt { position: absolute; left: 72px; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; }
+  .row { display: flex; align-items: center; gap: 34px; }
+  /* el de atrás asoma por la izquierda (el morro del planeador), el de delante entero */
+  .stack { position: relative; width: 196px; height: 172px; flex: none; }
+  .stack img { position: absolute; width: 136px; height: 136px; display: block; }
+  .stack img:first-child { left: 0; top: 0; }
+  .stack img:last-child { right: 0; bottom: 0; }
+  .portada .word { font: 700 118px/0.9 'Barlow Condensed', sans-serif; letter-spacing: 0.08em; margin: 0 0 6px; white-space: nowrap; }
+  .tag {
+    display: inline-block; margin-top: 30px; padding: 10px 18px 9px;
+    border: 3px solid #f6c400; color: #f6c400;
+    font: 700 30px/1 'Barlow Condensed', sans-serif; letter-spacing: 0.14em; text-transform: uppercase;
+  }
+  .chips { margin-top: 22px; display: flex; font: 600 23px/1 'Barlow Condensed', sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255,255,255,0.86); white-space: nowrap; }
+  .chips span + span::before { content: '·'; color: #f6c400; margin: 0 16px; }
+  .portada .bar { height: 10px; }
+
+  /* tarjeta de un juego: la foto entera y su nombre abajo a la izquierda */
+  .card { width: 800px; height: 450px; }
+  .card .photo { inset: 0; }
+  .card .photo::after {
+    content: ''; position: absolute; inset: 0;
+    background:
+      linear-gradient(0deg, rgba(13,13,13,0.94) 0%, rgba(13,13,13,0.7) 26%, rgba(13,13,13,0) 58%),
+      linear-gradient(90deg, rgba(13,13,13,0.55) 0%, rgba(13,13,13,0) 55%);
+  }
+  .card .txt { position: absolute; left: 40px; right: 40px; bottom: 40px; }
+  .card .row { gap: 22px; }
+  .card .row img { width: 92px; height: 92px; display: block; }
+  .card .word { font: 700 84px/0.9 'Barlow Condensed', sans-serif; letter-spacing: 0.1em; margin: 0; }
+  .card .chips { margin-top: 18px; font-size: 25px; }
+  .card .chips span + span::before { margin: 0 12px; }
+  .cta {
+    position: absolute; right: 40px; top: 36px; padding: 10px 18px 9px;
+    font: 700 26px/1 'Barlow Condensed', sans-serif; letter-spacing: 0.14em; text-transform: uppercase;
+  }
+  .cta.on { background: #f6c400; color: #0d0d0d; }
+  .cta.off { border: 3px solid #f6c400; color: #f6c400; background: rgba(13,13,13,0.6); }
+  .card .bar { height: 8px; }
+</style>
+</head>
+<body>
+<div class="b" id="b"></div>
+<script>
+  const en = location.hash === '#en'
+  const q = new URLSearchParams(location.search)
+  const tipo = q.get('tipo') || 'portada'
+  const ICON = { autogiro: '../src-tauri/icons/app-icon.svg', planeador: '../src-tauri/icons/planeador/app-icon.svg' }
+  const L = (es, eng) => (en ? eng : es)
+  const chips = (list) => `<div class="chips">${list.map((c) => `<span>${c}</span>`).join('')}</div>`
+  const b = document.getElementById('b')
+  if (tipo === 'portada') {
+    b.className = 'b portada'
+    b.innerHTML = `
+      <div class="photo"></div>
+      <div class="txt">
+        <div class="row">
+          <div class="stack"><img src="${ICON.planeador}" alt="" /><img src="${ICON.autogiro}" alt="" /></div>
+          <h1 class="word">FLIGHT WORLD</h1>
+        </div>
+        <div><span class="tag">${L('Simuladores de vuelo sobre el mundo real', 'Flight simulators over the real world')}</span></div>
+        ${chips(en
+          ? ['Gyroplanes', 'Gliders', 'The whole planet', 'Multiplayer', 'Virtual reality']
+          : ['Autogiros', 'Planeadores', 'Todo el planeta', 'Multijugador', 'Realidad virtual'])}
+      </div>
+      <div class="bar"></div>`
+  } else {
+    const game = {
+      autogiro: {
+        name: 'AUTOGIRO',
+        chips: en ? ['21 gyroplanes', 'Windows and Linux', 'Free'] : ['21 autogiros', 'Windows y Linux', 'Gratis'],
+        cta: ['on', L('Descargar', 'Download')],
+      },
+      planeador: {
+        name: 'PLANEADOR',
+        chips: en ? ['ASK 21', 'Winch and aerotow', 'Thermals'] : ['ASK 21', 'Torno y remolque', 'Térmicas'],
+        cta: ['off', L('En desarrollo', 'In development')],
+      },
+    }[tipo]
+    b.className = 'b card'
+    b.innerHTML = `
+      <div class="photo"></div>
+      <div class="cta ${game.cta[0]}">${game.cta[1]}</div>
+      <div class="txt">
+        <div class="row"><img src="${ICON[tipo]}" alt="" /><h1 class="word">${game.name}</h1></div>
+        ${chips(game.chips)}
+      </div>
+      <div class="bar"></div>`
+  }
+  const photo = b.querySelector('.photo')
+  const fondo = q.get('fondo')
+  if (fondo) photo.style.setProperty('--fondo', 'url(' + JSON.stringify(fondo) + ')')
+  if (q.get('foco')) photo.style.setProperty('--foco', q.get('foco'))
+</script>
+</body>
+</html>

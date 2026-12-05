@@ -1,15 +1,21 @@
-# Flight World
+<a name="espanol"></a>
 
-**Español** · [English](#english)
+<p align="center">
+  <img src="docs/img/portada.png" alt="Flight World · Simuladores de vuelo sobre el mundo real" />
+</p>
+
+<p align="center">
+  <b>Español</b> · <a href="#english"><b>English</b></a>
+</p>
 
 El código común de una familia de simuladores de vuelo sobre el mundo real. Todos los juegos comparten
 el planeta en 3D, el tiempo, el tráfico, el multijugador y los gráficos; cada uno añade sus aparatos y
 sus peculiaridades, y todos se ven entre sí en los aeródromos y en el multijugador.
 
-| Juego | Estado | Página y descargas |
-| --- | --- | --- |
-| **Autogiro** | Publicado (Windows y Linux) | [Marius-Romanus/autogiro](https://github.com/Marius-Romanus/autogiro) |
-| **Planeador** | En desarrollo | — |
+<p align="center">
+  <a href="https://github.com/Marius-Romanus/autogiro"><img src="docs/img/juego-autogiro.png" width="49%" alt="Autogiro: 21 autogiros, Windows y Linux, gratis. Ir a su página para descargarlo" /></a>
+  <a href="src/families/glider"><img src="docs/img/juego-planeador.png" width="49%" alt="Planeador: ASK 21, torno y remolque, térmicas. En desarrollo" /></a>
+</p>
 
 ## ¿Quieres jugar?
 
@@ -42,16 +48,22 @@ Para un uso comercial, escribe a través de [creativecode.es](https://creativeco
 
 <a id="english"></a>
 
-# Flight World (English)
+<p align="center">
+  <img src="docs/img/portada-en.png" alt="Flight World · Flight simulators over the real world" />
+</p>
+
+<p align="center">
+  <a href="#espanol"><b>Español</b></a> · <b>English</b>
+</p>
 
 The shared code of a family of flight simulators over the real world. Every game shares the 3D planet,
 the weather, the traffic, the multiplayer and the graphics; each one adds its own aircraft and its own
 features, and they all see each other at the airfields and in multiplayer.
 
-| Game | Status | Page and downloads |
-| --- | --- | --- |
-| **Autogiro** (gyroplanes) | Released (Windows and Linux) | [Marius-Romanus/autogiro](https://github.com/Marius-Romanus/autogiro) |
-| **Planeador** (gliders) | In development | — |
+<p align="center">
+  <a href="https://github.com/Marius-Romanus/autogiro"><img src="docs/img/juego-autogiro-en.png" width="49%" alt="Autogiro (gyroplanes): 21 gyroplanes, Windows and Linux, free. Go to its page to download it" /></a>
+  <a href="src/families/glider"><img src="docs/img/juego-planeador-en.png" width="49%" alt="Planeador (gliders): ASK 21, winch and aerotow, thermals. In development" /></a>
+</p>
 
 **Want to play?** Download the game from its page: it is free, installs with a double click and updates
 itself. You need nothing from this repository to play. Bug reports and suggestions go to each game's page too.
