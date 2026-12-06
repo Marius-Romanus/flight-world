@@ -28,32 +28,27 @@ pub fn check_in_background(app: AppHandle) {
 async fn check(app: &AppHandle) -> Result<(), Error> {
     let Some(update) = app.updater()?.check().await? else { return Ok(()) };
     log(&format!("versión nueva {} disponible (esta es la {})", update.version, update.current_version));
-    let es = spanish();
-    let mut notes = update.body.clone().unwrap_or_default().trim().to_string();
+    let lang = lang();
+    // las novedades en su idioma (latest.json trae «notes_i18n» desde la 2.0.0); si no están en el
+    // suyo, en inglés, y si tampoco, las de siempre (en español)
+    let translated = update.raw_json.get("notes_i18n").and_then(|n| {
+        n.get(lang)
+            .or_else(|| if lang == "es" { None } else { n.get("en") })
+            .and_then(|v| v.as_str())
+            .map(str::to_string)
+    });
+    let mut notes = translated.or_else(|| update.body.clone()).unwrap_or_default().trim().to_string();
     if notes.chars().count() > 700 {
         notes = notes.chars().take(700).collect::<String>() + "…";
     }
-    let current = &update.current_version;
-    let new = &update.version;
-    let (title, text, ok, later) = if es {
-        (
-            "Hay una versión nueva de Autogiro".to_string(),
-            format!(
-                "Tienes la {current} y ya está la {new}.\n\n{notes}\n\n¿Actualizar ahora? Se descarga, se instala sola y el juego se vuelve a abrir."
-            ),
-            "Actualizar ahora",
-            "Más tarde",
-        )
-    } else {
-        (
-            "A new version of Autogiro is available".to_string(),
-            format!(
-                "You have {current} and {new} is out.\n\n{notes}\n\nUpdate now? It downloads, installs itself and the game opens again."
-            ),
-            "Update now",
-            "Later",
-        )
-    };
+    let t = texts(lang);
+    let title = t.title.to_string();
+    let text = t
+        .ask
+        .replace("{current}", &update.current_version)
+        .replace("{new}", &update.version)
+        .replace("{notes}", &notes);
+    let (ok, later) = (t.ok, t.later);
 
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
@@ -78,21 +73,81 @@ async fn check(app: &AppHandle) -> Result<(), Error> {
             }
         }
         Err(e) => {
-            let msg = if es {
-                format!("No se pudo actualizar: {e}\n\nPuedes descargar la versión nueva desde GitHub.")
-            } else {
-                format!("The update failed: {e}\n\nYou can download the new version from GitHub.")
-            };
+            let msg = texts(lang).failed.replace("{e}", &e.to_string());
             app.dialog().message(msg).title("Autogiro").kind(MessageDialogKind::Error).show(|_| {});
         }
     }
     Ok(())
 }
 
-/// Mismo criterio que el juego (src/core/i18n.ts): español, catalán, gallego o euskera → español.
-fn spanish() -> bool {
-    let lang = sys_locale::get_locale().unwrap_or_default().to_lowercase();
-    ["es", "ca", "gl", "eu"].iter().any(|p| lang == *p || lang.starts_with(&format!("{p}-")))
+/// Mismo criterio que el juego (detectLang en src/core/i18n.ts): español, catalán, gallego o
+/// euskera → es; portugués, italiano, francés o alemán → el suyo; cualquier otro → en.
+fn lang() -> &'static str {
+    let locale = sys_locale::get_locale().unwrap_or_default().to_lowercase();
+    match locale.split(['-', '_']).next().unwrap_or("") {
+        "es" | "ca" | "gl" | "eu" => "es",
+        "pt" => "pt",
+        "it" => "it",
+        "fr" => "fr",
+        "de" => "de",
+        _ => "en",
+    }
+}
+
+/// Textos de los avisos en un idioma. En `ask` van {current}, {new} y {notes}; en `failed`, {e}.
+struct Texts {
+    title: &'static str,
+    ask: &'static str,
+    ok: &'static str,
+    later: &'static str,
+    failed: &'static str,
+}
+
+fn texts(lang: &str) -> Texts {
+    match lang {
+        "es" => Texts {
+            title: "Hay una versión nueva de Autogiro",
+            ask: "Tienes la {current} y ya está la {new}.\n\n{notes}\n\n¿Actualizar ahora? Se descarga, se instala sola y el juego se vuelve a abrir.",
+            ok: "Actualizar ahora",
+            later: "Más tarde",
+            failed: "No se pudo actualizar: {e}\n\nPuedes descargar la versión nueva desde GitHub.",
+        },
+        "pt" => Texts {
+            title: "Há uma versão nova do Autogiro",
+            ask: "Tens a {current} e já saiu a {new}.\n\n{notes}\n\nAtualizar agora? Descarrega-se, instala-se sozinha e o jogo volta a abrir.",
+            ok: "Atualizar agora",
+            later: "Mais tarde",
+            failed: "Não foi possível atualizar: {e}\n\nPodes descarregar a versão nova no GitHub.",
+        },
+        "it" => Texts {
+            title: "È uscita una nuova versione di Autogiro",
+            ask: "Hai la {current} ed è uscita la {new}.\n\n{notes}\n\nAggiornare adesso? Si scarica, si installa da sola e il gioco si riapre.",
+            ok: "Aggiorna adesso",
+            later: "Più tardi",
+            failed: "Aggiornamento non riuscito: {e}\n\nPuoi scaricare la nuova versione da GitHub.",
+        },
+        "fr" => Texts {
+            title: "Une nouvelle version d’Autogiro est disponible",
+            ask: "Vous avez la {current} et la {new} est sortie.\n\n{notes}\n\nMettre à jour maintenant ? Elle se télécharge, s’installe toute seule et le jeu se rouvre.",
+            ok: "Mettre à jour",
+            later: "Plus tard",
+            failed: "La mise à jour a échoué : {e}\n\nVous pouvez télécharger la nouvelle version sur GitHub.",
+        },
+        "de" => Texts {
+            title: "Eine neue Version von Autogiro ist da",
+            ask: "Du hast {current}, und {new} ist erschienen.\n\n{notes}\n\nJetzt aktualisieren? Sie wird heruntergeladen, installiert sich selbst und das Spiel startet neu.",
+            ok: "Jetzt aktualisieren",
+            later: "Später",
+            failed: "Die Aktualisierung ist fehlgeschlagen: {e}\n\nDu kannst die neue Version von GitHub herunterladen.",
+        },
+        _ => Texts {
+            title: "A new version of Autogiro is available",
+            ask: "You have {current} and {new} is out.\n\n{notes}\n\nUpdate now? It downloads, installs itself and the game opens again.",
+            ok: "Update now",
+            later: "Later",
+            failed: "The update failed: {e}\n\nYou can download the new version from GitHub.",
+        },
+    }
 }
 
 fn log(msg: &str) {

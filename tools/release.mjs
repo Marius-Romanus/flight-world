@@ -7,6 +7,9 @@
 //   npm run release -- "Nuevo aparato: Magni M16" "Arreglado el escalón de la pista en LEMT"
 //   npm run release -- --minor "…"        (0.3.7 → 0.4.0; --major → 1.0.0; por defecto 0.3.7 → 0.3.8)
 //   npm run release -- --version 1.2.0 "…"
+//   --traducciones notas.md: las mismas novedades en los demás idiomas del juego, cada uno tras una
+//     línea «[en]», «[pt]», «[it]», «[fr]» o «[de]» y una novedad por línea. Sin él, la página de la
+//     release y el aviso de actualización enseñan las novedades en español a todo el mundo.
 //   --dry-run: hace las preguntas y las comprobaciones, pero no cambia ni sube nada
 //   --ask: hace las preguntas aunque no sea una consola (pruebas: node tools/release.mjs --ask --dry-run < respuestas.txt)
 //
@@ -28,12 +31,14 @@ const args = process.argv.slice(2)
 let bump = null
 let explicit = null
 let dryRun = false
+let translationsFile = null
 const lines = []
 for (let i = 0; i < args.length; i++) {
   const a = args[i]
   if (a === '--minor' || a === '--major' || a === '--patch') bump = a.slice(2)
   else if (a === '--version') explicit = args[++i]
   else if (a === '--dry-run') dryRun = true
+  else if (a === '--traducciones') translationsFile = args[++i]
   else if (a !== '--ask' && a.trim()) lines.push(a.trim())
 }
 // --ask: preguntar aunque la entrada no sea una consola (para probarlo)
@@ -74,6 +79,39 @@ const fail = (msg) => {
 // sin consola y sin decir nada no se publica a ciegas
 if (!interactive && !bump && !explicit && lines.length === 0)
   fail('Sin consola hay que indicar las novedades o el tipo de versión (npm run release -- "novedad").')
+
+/** Una novedad por línea, con su guion delante. */
+const asList = (ls) => ls.map((l) => (/^[-*] /.test(l) ? l : `- ${l}`)).join('\n')
+
+// --- traducciones de las novedades ----------------------------------------------------
+// van en el mensaje de la etiqueta detrás del español; tools/publish-release.mjs las separa
+const TRANSLATED = ['en', 'pt', 'it', 'fr', 'de']
+let translations = ''
+if (translationsFile) {
+  let text
+  try {
+    text = readFileSync(translationsFile, 'utf8')
+  } catch {
+    fail(`No encuentro el archivo de traducciones ${translationsFile}.`)
+  }
+  const byLang = {}
+  let lang = null
+  for (const raw of text.split(/\r?\n/)) {
+    const l = raw.trim()
+    if (!l) continue
+    const m = /^\[([a-z]{2})\]$/.exec(l)
+    if (m) {
+      if (!TRANSLATED.includes(m[1])) fail(`Idioma desconocido en las traducciones: [${m[1]}] (valen ${TRANSLATED.join(', ')}).`)
+      lang = m[1]
+      byLang[lang] ??= []
+    } else if (!lang) fail(`Las traducciones tienen que empezar por la línea de un idioma, como [en]. Sobra: «${l}»`)
+    else byLang[lang].push(l)
+  }
+  translations = TRANSLATED.filter((k) => byLang[k]?.length)
+    .map((k) => `[${k}]\n${asList(byLang[k])}`)
+    .join('\n\n')
+  if (!translations) fail(`El archivo de traducciones ${translationsFile} no tiene ninguna novedad.`)
+}
 
 // --- dónde estamos ----------------------------------------------------------
 let branch, repo
@@ -177,7 +215,7 @@ writeFileSync(
 )
 
 // --- commit, etiqueta y subida --------------------------------------------------
-const notes = (lines.length ? lines : ['Mejoras y correcciones.']).map((l) => (/^[-*] /.test(l) ? l : `- ${l}`)).join('\n')
+const notes = asList(lines.length ? lines : ['Mejoras y correcciones.']) + (translations ? `\n\n${translations}` : '')
 let committed = false
 try {
   git('add', '-A')

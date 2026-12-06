@@ -8,7 +8,8 @@
 //
 // Variables: TAG (vX.Y.Z), GITHUB_REPOSITORY (dueño/repo del JUEGO, que es donde se publica: el
 // código está en flight-world y la etiqueta se crea allí al publicar), GH_TOKEN. Notas en
-// release-notes.md. Con DRAFT=1 es una prueba: publica un borrador «prueba-vX.Y.Z» que no ve
+// release-notes.md (el mensaje de la etiqueta): primero en español y después, si las hay, en los
+// demás idiomas, cada uno tras una línea «[en]», «[pt]», «[it]», «[fr]» o «[de]» (ver tools/release.mjs). Con DRAFT=1 es una prueba: publica un borrador «prueba-vX.Y.Z» que no ve
 // nadie y no toca la última versión.
 // Sin el instalador de Windows no publica nada; sin los paquetes de Linux publica solo Windows.
 
@@ -56,61 +57,174 @@ for (const [, file, name] of ready) {
   mb[name] = (statSync(name).size / 2 ** 20).toFixed(0)
 }
 
-const notes = existsSync('release-notes.md') ? readFileSync('release-notes.md', 'utf8').trim() : ''
+/** Las notas por idioma: lo que va antes del primer «[xx]» es el español. */
+const notesByLang = { es: '' }
+{
+  let lang = 'es'
+  const text = existsSync('release-notes.md') ? readFileSync('release-notes.md', 'utf8') : ''
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^\[(en|pt|it|fr|de)\]\s*$/.exec(line.trim())
+    if (m) lang = m[1]
+    else notesByLang[lang] = `${notesByLang[lang] ?? ''}${line}\n`
+  }
+  for (const k of Object.keys(notesByLang)) notesByLang[k] = notesByLang[k].trim()
+  for (const k of Object.keys(notesByLang)) if (!notesByLang[k]) delete notesByLang[k]
+}
+const notes = notesByLang.es ?? ''
 
 const platforms = {}
 for (const [keys, file, name] of ready) {
   const entry = { signature: readFileSync(`${file}.sig`, 'utf8').trim(), url: download(name) }
   for (const k of keys) platforms[k] = entry
 }
-writeFileSync('latest.json', JSON.stringify({ version, notes, pub_date: new Date().toISOString(), platforms }, null, 2))
+// «notes» en español es lo que enseñan las apps hasta la 1.6.0; las nuevas (src-tauri/src/updates.rs)
+// buscan antes su idioma en «notes_i18n»
+writeFileSync(
+  'latest.json',
+  JSON.stringify({ version, notes, notes_i18n: notesByLang, pub_date: new Date().toISOString(), platforms }, null, 2),
+)
 
 const exe = `${product}-Setup.exe`
 const appimage = `${product}-Linux.AppImage`
 const deb = `${product}-Linux.deb`
 const rpm = `${product}-Linux.rpm`
 const has = (name) => name in mb
-const others = (es) =>
+
+/** La parte fija de la página de la release (descarga e instalación), en cada idioma del juego. */
+const T = {
+  es: {
+    name: 'Español',
+    installer: (size) => `Instalador de ${size} MB para Windows 10 y 11, sin permisos de administrador.`,
+    langs: 'El juego está en español, inglés, portugués, italiano, francés y alemán.',
+    net: 'Necesita Internet (el paisaje se descarga en directo) y va mejor con una tarjeta gráfica dedicada.',
+    installed: '**¿Ya lo tienes instalado?** Al abrir el juego te ofrecerá actualizarse solo.',
+    first:
+      '**La primera vez** Windows puede avisar con «Windows protegió su PC» porque el instalador no está firmado: pulsa *Más información → Ejecutar de todas formas*.',
+    f11: '**F11** pone la pantalla completa.',
+    appimage: (size, file) =>
+      `AppImage de ${size} MB para cualquier Linux de 64 bits reciente (Ubuntu 22.04, Debian 12, Fedora 36 o más nuevos): descárgalo, dale permiso de ejecución (*clic derecho → Propiedades → Permitir ejecutar como programa*, o \`chmod +x ${file}\`) y ábrelo con doble clic. Se actualiza solo.`,
+    pkgs: (list) => `También en paquete ${list}, que piden tu contraseña al instalarse y al actualizarse.`,
+    and: ' y ',
+    noNotes: '',
+  },
+  en: {
+    name: 'English',
+    installer: (size) => `${size} MB installer for Windows 10 and 11, no administrator rights needed.`,
+    langs: 'The game is in English, Spanish, Portuguese, Italian, French and German.',
+    net: 'It needs an Internet connection (the scenery is downloaded as you fly) and works best with a dedicated graphics card.',
+    installed: '**Already installed?** The game will offer to update itself when you open it.',
+    first:
+      "**The first time** Windows may show “Windows protected your PC” because the installer isn't signed: click *More info → Run anyway*.",
+    f11: '**F11** toggles full screen.',
+    appimage: (size, file) =>
+      `A ${size} MB AppImage for any recent 64-bit Linux (Ubuntu 22.04, Debian 12, Fedora 36 or newer): download it, make it executable (*right click → Properties → Allow executing as program*, or \`chmod +x ${file}\`) and double-click it. It updates itself.`,
+    pkgs: (list) => `Also available as ${list} packages, which ask for your password when installing and updating.`,
+    and: ' and ',
+    noNotes: 'The release notes above are in Spanish.',
+  },
+  pt: {
+    name: 'Português',
+    installer: (size) => `Instalador de ${size} MB para Windows 10 e 11, sem permissões de administrador.`,
+    langs: 'O jogo está em português, espanhol, inglês, italiano, francês e alemão.',
+    net: 'Precisa de Internet (o cenário descarrega-se enquanto voas) e funciona melhor com uma placa gráfica dedicada.',
+    installed: '**Já o tens instalado?** Ao abrir o jogo, ele oferece-se para se atualizar sozinho.',
+    first:
+      '**Da primeira vez** o Windows pode mostrar «O Windows protegeu o computador» porque o instalador não está assinado: clica em *Mais informações → Executar mesmo assim*.',
+    f11: '**F11** põe o ecrã inteiro.',
+    appimage: (size, file) =>
+      `AppImage de ${size} MB para qualquer Linux de 64 bits recente (Ubuntu 22.04, Debian 12, Fedora 36 ou mais recente): descarrega-o, torna-o executável (*botão direito → Propriedades → Permitir executar o ficheiro como programa*, ou \`chmod +x ${file}\`) e faz duplo clique. Atualiza-se sozinho.`,
+    pkgs: (list) => `Também há pacotes ${list}, que pedem a tua palavra-passe ao instalar e ao atualizar.`,
+    and: ' e ',
+    noNotes: 'As novidades acima estão em espanhol.',
+  },
+  it: {
+    name: 'Italiano',
+    installer: (size) => `Programma di installazione da ${size} MB per Windows 10 e 11, senza permessi di amministratore.`,
+    langs: 'Il gioco è in italiano, spagnolo, inglese, portoghese, francese e tedesco.',
+    net: 'Serve una connessione a Internet (lo scenario si scarica mentre voli) e va meglio con una scheda grafica dedicata.',
+    installed: '**Ce l’hai già installato?** Quando apri il gioco ti proporrà di aggiornarsi da solo.',
+    first:
+      '**La prima volta** Windows potrebbe mostrare «Windows ha protetto il PC» perché il programma di installazione non è firmato: fai clic su *Ulteriori informazioni → Esegui comunque*.',
+    f11: '**F11** attiva lo schermo intero.',
+    appimage: (size, file) =>
+      `AppImage da ${size} MB per qualsiasi Linux a 64 bit recente (Ubuntu 22.04, Debian 12, Fedora 36 o più recente): scaricala, rendila eseguibile (*tasto destro → Proprietà → Consenti l'esecuzione del file come programma*, oppure \`chmod +x ${file}\`) e fai doppio clic. Si aggiorna da sola.`,
+    pkgs: (list) => `Ci sono anche i pacchetti ${list}, che chiedono la password durante l'installazione e gli aggiornamenti.`,
+    and: ' e ',
+    noNotes: 'Le novità qui sopra sono in spagnolo.',
+  },
+  fr: {
+    name: 'Français',
+    installer: (size) => `Installateur de ${size} Mo pour Windows 10 et 11, sans droits d'administrateur.`,
+    langs: 'Le jeu est en français, espagnol, anglais, portugais, italien et allemand.',
+    net: 'Il faut une connexion Internet (le paysage se télécharge pendant le vol) et il tourne mieux avec une carte graphique dédiée.',
+    installed: '**Déjà installé ?** À l’ouverture, le jeu vous proposera de se mettre à jour tout seul.',
+    first:
+      '**La première fois**, Windows peut afficher « Windows a protégé votre ordinateur » parce que l’installateur n’est pas signé : cliquez sur *Informations complémentaires → Exécuter quand même*.',
+    f11: '**F11** passe en plein écran.',
+    appimage: (size, file) =>
+      `AppImage de ${size} Mo pour tout Linux 64 bits récent (Ubuntu 22.04, Debian 12, Fedora 36 ou plus récent) : téléchargez-la, rendez-la exécutable (*clic droit → Propriétés → Autoriser l'exécution du fichier comme un programme*, ou \`chmod +x ${file}\`) et double-cliquez dessus. Elle se met à jour toute seule.`,
+    pkgs: (list) => `Il existe aussi des paquets ${list}, qui demandent votre mot de passe à l'installation et lors des mises à jour.`,
+    and: ' et ',
+    noNotes: 'Les nouveautés ci-dessus sont en espagnol.',
+  },
+  de: {
+    name: 'Deutsch',
+    installer: (size) => `Installationsprogramm mit ${size} MB für Windows 10 und 11, ohne Administratorrechte.`,
+    langs: 'Das Spiel gibt es auf Deutsch, Spanisch, Englisch, Portugiesisch, Italienisch und Französisch.',
+    net: 'Es braucht eine Internetverbindung (die Landschaft wird beim Fliegen geladen) und läuft am besten mit einer eigenen Grafikkarte.',
+    installed: '**Schon installiert?** Beim Öffnen bietet das Spiel an, sich selbst zu aktualisieren.',
+    first:
+      '**Beim ersten Mal** zeigt Windows vielleicht „Der Computer wurde durch Windows geschützt“, weil das Installationsprogramm nicht signiert ist: Klick auf *Weitere Informationen → Trotzdem ausführen*.',
+    f11: '**F11** schaltet auf Vollbild.',
+    appimage: (size, file) =>
+      `AppImage mit ${size} MB für jedes aktuelle 64-Bit-Linux (Ubuntu 22.04, Debian 12, Fedora 36 oder neuer): herunterladen, ausführbar machen (*Rechtsklick → Eigenschaften → Ausführen der Datei als Programm erlauben* oder \`chmod +x ${file}\`) und doppelklicken. Es aktualisiert sich selbst.`,
+    pkgs: (list) => `Es gibt auch ${list}-Pakete; die fragen beim Installieren und Aktualisieren nach deinem Passwort.`,
+    and: ' und ',
+    noNotes: 'Die Neuigkeiten oben sind auf Spanisch.',
+  },
+}
+
+const packagesList = (t) =>
   [has(deb) && `[.deb](${download(deb)}) (Ubuntu, Debian, Mint…)`, has(rpm) && `[.rpm](${download(rpm)}) (Fedora, openSUSE…)`]
     .filter(Boolean)
-    .join(es ? ' y ' : ' and ')
+    .join(t.and)
 
-const linuxEs = !has(appimage)
-  ? ''
-  : `
-### [🐧 ${product} para Linux · for Linux](${download(appimage)})
+/** Instrucciones de Windows y Linux en un idioma; `links` pone los enlaces de descarga delante. */
+function install(t, links) {
+  const linux = !has(appimage)
+    ? ''
+    : `
+${links ? `**[🐧 Linux](${download(appimage)})** · ` : ''}${t.appimage(mb[appimage], appimage)}${packagesList(t) ? ` ${t.pkgs(packagesList(t))}` : ''}
+`
+  return `${links ? `**[⬇️ Windows](${download(exe)})** · ` : ''}${t.installer(mb[exe])} ${t.langs} ${t.net}
 
-AppImage de ${mb[appimage]} MB para cualquier Linux de 64 bits reciente (Ubuntu 22.04, Debian 12, Fedora 36 o más nuevos): descárgalo, dale permiso de ejecución (*clic derecho → Propiedades → Permitir ejecutar como programa*, o \`chmod +x ${appimage}\`) y ábrelo con doble clic. Se actualiza solo.${others(true) ? `\nTambién en paquete ${others(true)}, que piden tu contraseña al instalarse y al actualizarse.` : ''}
-`
-const linuxEn = !has(appimage)
-  ? ''
-  : `
-**Linux:** a ${mb[appimage]} MB [AppImage](${download(appimage)}) for any recent 64-bit Linux (Ubuntu 22.04, Debian 12, Fedora 36 or newer): download it, make it executable (*right click → Properties → Allow executing as program*, or \`chmod +x ${appimage}\`) and double-click it. It updates itself.${others(false) ? ` Also available as ${others(false)} packages, which ask for your password when installing and updating.` : ''}
-`
+- ${t.installed}
+- ${t.first}
+- ${t.f11}
+${linux}`
+}
+
+const others = ['en', 'pt', 'it', 'fr', 'de']
+  .map(
+    (lang) => `<details>
+<summary><b>${T[lang].name}</b></summary>
+
+${notesByLang[lang] ?? `*${T[lang].noNotes}*`}
+
+${install(T[lang], true)}
+</details>
+`,
+  )
+  .join('\n')
 
 const body = `${notes || 'Mejoras y correcciones.'}
 
-## Descargar · Download
+## Descargar · Download · Baixar · Scarica · Télécharger · Herunterladen
 
 ### [⬇️ ${product} para Windows · for Windows](${download(exe)})
-
-Instalador de ${mb[exe]} MB para Windows 10 y 11, sin permisos de administrador. El juego está en español e inglés. Necesita Internet (el paisaje se descarga en directo) y va mejor con una tarjeta gráfica dedicada.
-
-- **¿Ya lo tienes instalado?** Al abrir el juego te ofrecerá actualizarse solo.
-- **La primera vez** Windows puede avisar con «Windows protegió su PC» porque el instalador no está firmado: pulsa *Más información → Ejecutar de todas formas*.
-- **F11** pone la pantalla completa.
-${linuxEs}
-<details>
-<summary><b>English</b></summary>
-
-${mb[exe]} MB installer for Windows 10 and 11, no administrator rights needed. The game is in English and Spanish (the release notes above are in Spanish). It needs an Internet connection (the scenery is downloaded as you fly) and works best with a dedicated graphics card.
-
-- **Already installed?** The game will offer to update itself when you open it.
-- **The first time** Windows may show “Windows protected your PC” because the installer isn't signed: click *More info → Run anyway*.
-- **F11** toggles full screen.
-${linuxEn}
-</details>
-
+${has(appimage) ? `\n### [🐧 ${product} para Linux · for Linux](${download(appimage)})\n` : ''}
+${install(T.es, false)}
+${others}
 <sub>Hecho con ❤️ por [Mario](https://creativecode.es/) · [☕ Invítame a un café](https://ko-fi.com/mario_creativecode)</sub>
 `
 writeFileSync('release-body.md', body)

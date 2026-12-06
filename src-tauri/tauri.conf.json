@@ -41,8 +41,13 @@
       "nsis": {
         "installMode": "currentUser",
         "languages": [
+          "English",
           "Spanish",
-          "English"
+          "Portuguese",
+          "PortugueseBR",
+          "Italian",
+          "French",
+          "German"
         ],
         "displayLanguageSelector": false,
         "installerIcon": "icons/icon.ico"
