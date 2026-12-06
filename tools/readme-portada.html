@@ -4,8 +4,9 @@
        ?tipo=portada&fondo=<captura>            portada de Flight World, 1600×440 (portada.png)
        ?tipo=autogiro&fondo=<captura 16:9>      tarjeta de un juego, 800×450 (juego-autogiro.png)
        ?tipo=planeador&fondo=<captura 16:9>     (juego-planeador.png)
-     Con #en, en inglés (…-en.png). `foco=x% y%` mueve el encuadre de la foto.
-     Se abre en Chrome y se guarda la captura del recuadro (DESARROLLO.md, «Capturas del README»). -->
+     `foco=x% y%` mueve el encuadre de la foto.
+     Se abre en Chrome y se guarda la captura del recuadro (DESARROLLO.md, «Capturas del README»).
+     Idioma por el #: #en, #pt, #it, #fr o #de (…-<idioma>.png); sin #, español. -->
 <html>
 <head>
 <meta charset="utf-8" />
@@ -67,14 +68,30 @@
 <body>
 <div class="b" id="b"></div>
 <script>
-  const en = location.hash === '#en'
+  // idioma por el #: #en, #pt, #it, #fr, #de (sin #, español); cada lista va en ese orden
+  const L = Math.max(0, ['es', 'en', 'pt', 'it', 'fr', 'de'].indexOf(location.hash.slice(1)))
   const q = new URLSearchParams(location.search)
   const tipo = q.get('tipo') || 'portada'
   const ICON = { autogiro: '../src-tauri/icons/app-icon.svg', planeador: '../src-tauri/icons/planeador/app-icon.svg' }
-  const L = (es, eng) => (en ? eng : es)
   const chips = (list) => `<div class="chips">${list.map((c) => `<span>${c}</span>`).join('')}</div>`
   const b = document.getElementById('b')
   if (tipo === 'portada') {
+    const tag = [
+      'Simuladores de vuelo sobre el mundo real',
+      'Flight simulators over the real world',
+      'Simuladores de voo sobre o mundo real',
+      'Simulatori di volo sul mondo reale',
+      'Simulateurs de vol sur le monde réel',
+      'Flugsimulatoren über der echten Welt',
+    ][L]
+    const list = [
+      ['Autogiros', 'Planeadores', 'Todo el planeta', 'Multijugador', 'Realidad virtual'],
+      ['Gyroplanes', 'Gliders', 'The whole planet', 'Multiplayer', 'Virtual reality'],
+      ['Autogiros', 'Planadores', 'O planeta inteiro', 'Multijogador', 'Realidade virtual'],
+      ['Autogiri', 'Alianti', 'Tutto il pianeta', 'Multigiocatore', 'Realtà virtuale'],
+      ['Autogires', 'Planeurs', 'La planète entière', 'Multijoueur', 'Réalité virtuelle'],
+      ['Tragschrauber', 'Segelflugzeuge', 'Der ganze Planet', 'Mehrspieler', 'Virtuelle Realität'],
+    ][L]
     b.className = 'b portada'
     b.innerHTML = `
       <div class="photo"></div>
@@ -83,23 +100,35 @@
           <div class="stack"><img src="${ICON.planeador}" alt="" /><img src="${ICON.autogiro}" alt="" /></div>
           <h1 class="word">FLIGHT WORLD</h1>
         </div>
-        <div><span class="tag">${L('Simuladores de vuelo sobre el mundo real', 'Flight simulators over the real world')}</span></div>
-        ${chips(en
-          ? ['Gyroplanes', 'Gliders', 'The whole planet', 'Multiplayer', 'Virtual reality']
-          : ['Autogiros', 'Planeadores', 'Todo el planeta', 'Multijugador', 'Realidad virtual'])}
+        <div><span class="tag">${tag}</span></div>
+        ${chips(list)}
       </div>
       <div class="bar"></div>`
   } else {
     const game = {
       autogiro: {
         name: 'AUTOGIRO',
-        chips: en ? ['21 gyroplanes', 'Windows and Linux', 'Free'] : ['21 autogiros', 'Windows y Linux', 'Gratis'],
-        cta: ['on', L('Descargar', 'Download')],
+        chips: [
+          ['21 autogiros', 'Windows y Linux', 'Gratis'],
+          ['21 gyroplanes', 'Windows and Linux', 'Free'],
+          ['21 autogiros', 'Windows e Linux', 'Grátis'],
+          ['21 autogiri', 'Windows e Linux', 'Gratis'],
+          ['21 autogires', 'Windows et Linux', 'Gratuit'],
+          ['21 Tragschrauber', 'Windows und Linux', 'Kostenlos'],
+        ][L],
+        cta: ['on', ['Descargar', 'Download', 'Descarregar', 'Scarica', 'Télécharger', 'Herunterladen'][L]],
       },
       planeador: {
         name: 'PLANEADOR',
-        chips: en ? ['ASK 21', 'Winch and aerotow', 'Thermals'] : ['ASK 21', 'Torno y remolque', 'Térmicas'],
-        cta: ['off', L('En desarrollo', 'In development')],
+        chips: [
+          ['ASK 21', 'Torno y remolque', 'Térmicas'],
+          ['ASK 21', 'Winch and aerotow', 'Thermals'],
+          ['ASK 21', 'Guincho e reboque', 'Térmicas'],
+          ['ASK 21', 'Verricello e traino', 'Termiche'],
+          ['ASK 21', 'Treuil et remorquage', 'Thermiques'],
+          ['ASK 21', 'Winde und F-Schlepp', 'Thermik'],
+        ][L],
+        cta: ['off', ['En desarrollo', 'In development', 'Em desenvolvimento', 'In sviluppo', 'En développement', 'In Entwicklung'][L]],
       },
     }[tipo]
     b.className = 'b card'
@@ -112,6 +141,16 @@
       </div>
       <div class="bar"></div>`
   }
+  // en los idiomas largos (alemán, francés) los rótulos se encogen hasta no pisar los aparatos de la foto
+  const fit = (el, max) => {
+    if (!el) return
+    let px = parseFloat(getComputedStyle(el).fontSize)
+    while (el.scrollWidth > max && px > 12) el.style.fontSize = `${--px}px`
+  }
+  document.fonts.ready.then(() => {
+    if (tipo === 'portada') (fit(b.querySelector('.chips'), 1000), fit(b.querySelector('.tag'), 1000))
+    else fit(b.querySelector('.chips'), 720)
+  })
   const photo = b.querySelector('.photo')
   const fondo = q.get('fondo')
   if (fondo) photo.style.setProperty('--fondo', 'url(' + JSON.stringify(fondo) + ')')

@@ -1,0 +1,52 @@
+name: "💡 Proposta per il codice"
+description: "Una modifica al nucleo o a una famiglia di velivoli, uno strumento, un test…"
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Per parlare di una modifica prima di mettersi al lavoro. **Quello che vuoi chiedere come giocatore** (un velivolo,
+        un luogo, qualcosa del pilotaggio) va nella pagina del gioco: [Autogiro](https://github.com/Marius-Romanus/autogiro/issues/new/choose).
+        Controlla prima le [issue aperte](https://github.com/Marius-Romanus/flight-world/issues?q=is%3Aissue+label%3Aenhancement):
+        se qualcuno l'ha già proposto, lascia un 👍 lì.
+
+        *Puoi scrivere in spagnolo, inglese, portoghese, italiano, francese o tedesco.*
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Area"
+      description: "Le modifiche al nucleo cambiano tutti i giochi insieme."
+      options:
+        - "Nucleo: mondo, rilievo, edifici, acqua"
+        - "Nucleo: grafica, cielo e meteo"
+        - "Nucleo: traffico"
+        - "Nucleo: multigiocatore e rete"
+        - "Nucleo: menu, comandi, scuola, realtà virtuale"
+        - "Famiglia degli autogiri (src/families/gyro)"
+        - "Famiglia degli alianti (src/families/glider)"
+        - "Una nuova famiglia o un nuovo gioco"
+        - "Strumenti, test, compilazione o app desktop"
+        - "Altro"
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: "Cosa proponi"
+      description: "Cosa cambieresti o aggiungeresti, e a cosa servirebbe."
+    validations:
+      required: true
+
+  - type: textarea
+    id: como
+    attributes:
+      label: "Come lo faresti"
+      description: "Se ci hai già pensato: quali file toccherebbe, quali test lo verificano."
+
+  - type: textarea
+    id: referencias
+    attributes:
+      label: "Dati, fonti o link"
+      description: "Per la fisica, la fonte di ogni dato (manuale, scheda tecnica, articolo)."

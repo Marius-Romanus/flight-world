@@ -1,0 +1,90 @@
+name: "🐞 Bug nel codice"
+description: "Qualcosa che non va quando lo avvii dal codice sorgente, quando lo compili o nei test."
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Questo modulo è per chi lavora con il codice. **Se giochi soltanto**, segnalalo nella pagina del gioco:
+        [Autogiro](https://github.com/Marius-Romanus/autogiro/issues/new/choose). Lì vengono chiesti proprio i dati che servono.
+
+        *Puoi scrivere in spagnolo, inglese, portoghese, italiano, francese o tedesco.*
+
+  - type: input
+    id: commit
+    attributes:
+      label: "Commit"
+      description: "L'output di `git rev-parse --short HEAD`."
+      placeholder: "7d459f5"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: edicion
+    attributes:
+      label: "Gioco (edizione)"
+      description: "`src/editions.ts`. Quella di `npm run dev` è Autogiro."
+      options:
+        - "Autogiro"
+        - "Planeador"
+        - "Altra (spiegalo sotto)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: como
+    attributes:
+      label: "Come lo avvii"
+      multiple: true
+      options:
+        - "npm run dev"
+        - "npm run edition -- <gioco> dev"
+        - "npm run build / npm run server"
+        - "npm run app:build (Tauri)"
+        - "Un test (npm run typecheck, fdm-test, crash-test, mp-test…)"
+        - "Altro (spiegalo sotto)"
+    validations:
+      required: true
+
+  - type: input
+    id: sistema
+    attributes:
+      label: "Sistema, browser e scheda grafica"
+      placeholder: "Windows 11, Chrome 142, NVIDIA RTX 3060"
+
+  - type: input
+    id: coordenadas
+    attributes:
+      label: "Coordinate"
+      description: "Se succede in un punto preciso: compaiono nella barra in alto mentre voli."
+      placeholder: "40.2350° -4.0280°"
+
+  - type: textarea
+    id: que-pasa
+    attributes:
+      label: "Cosa succede"
+      description: "Cosa vedi e cosa ti aspettavi che succedesse."
+    validations:
+      required: true
+
+  - type: textarea
+    id: pasos
+    attributes:
+      label: "Come farlo succedere"
+      placeholder: |
+        1. npm run edition -- planeador dev
+        2. Scelgo il decollo con verricello a Ocaña
+        3. Quando sgancio il cavo…
+
+  - type: textarea
+    id: registro
+    attributes:
+      label: "Errori della console o del terminale"
+      description: "Viene formattato come codice: incolla il testo così com'è."
+      render: shell
+
+  - type: textarea
+    id: capturas
+    attributes:
+      label: "Screenshot o video"
+      description: "Trascinali qui. Se riguarda le prestazioni, F3 mostra la telemetria (FPS, CPU, GPU)."

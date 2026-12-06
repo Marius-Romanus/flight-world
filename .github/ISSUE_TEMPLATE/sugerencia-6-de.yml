@@ -1,0 +1,52 @@
+name: "💡 Vorschlag für den Code"
+description: "Eine Änderung am Kern oder an einer Fluggerätefamilie, ein Werkzeug, ein Test…"
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Um über eine Änderung zu sprechen, bevor man sie angeht. **Was du dir als Spieler wünschst** (ein Fluggerät,
+        einen Ort, etwas am Flugverhalten) gehört auf die Seite des Spiels: [Autogiro](https://github.com/Marius-Romanus/autogiro/issues/new/choose).
+        Schau zuerst in die [offenen Issues](https://github.com/Marius-Romanus/flight-world/issues?q=is%3Aissue+label%3Aenhancement):
+        Wenn es schon jemand vorgeschlagen hat, gib dort ein 👍.
+
+        *Du kannst auf Spanisch, Englisch, Portugiesisch, Italienisch, Französisch oder Deutsch schreiben.*
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Bereich"
+      description: "Änderungen am Kern betreffen alle Spiele gleichzeitig."
+      options:
+        - "Kern: Welt, Gelände, Gebäude, Wasser"
+        - "Kern: Grafik, Himmel und Wetter"
+        - "Kern: Verkehr"
+        - "Kern: Mehrspieler und Netzwerk"
+        - "Kern: Menüs, Steuerung, Schule, VR"
+        - "Tragschrauber-Familie (src/families/gyro)"
+        - "Segelflugzeug-Familie (src/families/glider)"
+        - "Eine neue Familie oder ein neues Spiel"
+        - "Werkzeuge, Tests, Build oder Desktop-App"
+        - "Etwas anderes"
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: "Dein Vorschlag"
+      description: "Was du ändern oder hinzufügen würdest und wozu."
+    validations:
+      required: true
+
+  - type: textarea
+    id: como
+    attributes:
+      label: "Wie du es umsetzen würdest"
+      description: "Falls du es schon durchdacht hast: welche Dateien es berühren würde, welche Tests es prüfen."
+
+  - type: textarea
+    id: referencias
+    attributes:
+      label: "Daten, Quellen oder Links"
+      description: "Für die Physik die Quelle jeder Zahl (Handbuch, Datenblatt, Artikel)."

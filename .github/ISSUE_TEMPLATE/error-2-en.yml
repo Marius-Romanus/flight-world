@@ -1,0 +1,90 @@
+name: "🐞 Code bug"
+description: "Something broken when running from source, building or testing."
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This template is for people working with the code. **If you only play**, report it on the game's page:
+        [Autogiro](https://github.com/Marius-Romanus/autogiro/issues/new/choose). It asks for exactly the details that are needed.
+
+        *You can write in Spanish, English, Portuguese, Italian, French or German.*
+
+  - type: input
+    id: commit
+    attributes:
+      label: "Commit"
+      description: "Output of `git rev-parse --short HEAD`."
+      placeholder: "7d459f5"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: edicion
+    attributes:
+      label: "Game (edition)"
+      description: "`src/editions.ts`. `npm run dev` runs Autogiro."
+      options:
+        - "Autogiro"
+        - "Planeador"
+        - "Other (explain below)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: como
+    attributes:
+      label: "How you run it"
+      multiple: true
+      options:
+        - "npm run dev"
+        - "npm run edition -- <game> dev"
+        - "npm run build / npm run server"
+        - "npm run app:build (Tauri)"
+        - "A test (npm run typecheck, fdm-test, crash-test, mp-test…)"
+        - "Other (explain below)"
+    validations:
+      required: true
+
+  - type: input
+    id: sistema
+    attributes:
+      label: "OS, browser and GPU"
+      placeholder: "Windows 11, Chrome 142, NVIDIA RTX 3060"
+
+  - type: input
+    id: coordenadas
+    attributes:
+      label: "Coordinates"
+      description: "If it happens at a specific place: shown in the top bar while you fly."
+      placeholder: "40.2350° -4.0280°"
+
+  - type: textarea
+    id: que-pasa
+    attributes:
+      label: "What happens"
+      description: "What you see, and what you expected to happen."
+    validations:
+      required: true
+
+  - type: textarea
+    id: pasos
+    attributes:
+      label: "Steps to reproduce"
+      placeholder: |
+        1. npm run edition -- planeador dev
+        2. I pick a winch launch at Ocaña
+        3. When I release the cable…
+
+  - type: textarea
+    id: registro
+    attributes:
+      label: "Console or terminal output"
+      description: "It's formatted as code: paste the text as is."
+      render: shell
+
+  - type: textarea
+    id: capturas
+    attributes:
+      label: "Screenshots or video"
+      description: "Drag them here. If it's about performance, F3 shows the telemetry (FPS, CPU, GPU)."

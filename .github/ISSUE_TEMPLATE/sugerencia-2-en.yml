@@ -1,0 +1,52 @@
+name: "💡 Code proposal"
+description: "A change to the core or an aircraft family, a tool, a test…"
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        To discuss a change before starting on it. **Anything you'd ask for as a player** (an aircraft,
+        a place, something about the handling) goes on the game's page: [Autogiro](https://github.com/Marius-Romanus/autogiro/issues/new/choose).
+        Check the [open issues](https://github.com/Marius-Romanus/flight-world/issues?q=is%3Aissue+label%3Aenhancement) first:
+        if someone has already proposed it, leave a 👍 there.
+
+        *You can write in Spanish, English, Portuguese, Italian, French or German.*
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Area"
+      description: "Core changes affect every game at once."
+      options:
+        - "Core: world, terrain, buildings, water"
+        - "Core: graphics, sky and weather"
+        - "Core: traffic"
+        - "Core: multiplayer and network"
+        - "Core: menus, controls, school, VR"
+        - "Gyroplane family (src/families/gyro)"
+        - "Glider family (src/families/glider)"
+        - "A new family or game"
+        - "Tools, tests, build or desktop app"
+        - "Something else"
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: "Your proposal"
+      description: "What you'd change or add, and why."
+    validations:
+      required: true
+
+  - type: textarea
+    id: como
+    attributes:
+      label: "How you'd do it"
+      description: "If you've already thought it through: which files it would touch, which tests check it."
+
+  - type: textarea
+    id: referencias
+    attributes:
+      label: "Data, sources or links"
+      description: "For physics, the source of every figure (manual, spec sheet, paper)."

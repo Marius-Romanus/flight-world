@@ -1,0 +1,52 @@
+name: "💡 Proposta para o código"
+description: "Uma alteração no núcleo ou numa família de aparelhos, uma ferramenta, um teste…"
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Para falar de uma alteração antes de começar a trabalhar nela. **O que quiseres pedir como jogador** (um aparelho,
+        um sítio, algo da pilotagem) vai na página do jogo: [Autogiro](https://github.com/Marius-Romanus/autogiro/issues/new/choose).
+        Vê primeiro os [issues abertos](https://github.com/Marius-Romanus/flight-world/issues?q=is%3Aissue+label%3Aenhancement):
+        se alguém já o propôs, deixa um 👍 lá.
+
+        *Podes escrever em espanhol, inglês, português, italiano, francês ou alemão.*
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Área"
+      description: "O que é do núcleo muda todos os jogos ao mesmo tempo."
+      options:
+        - "Núcleo: mundo, relevo, edifícios, água"
+        - "Núcleo: gráficos, céu e meteorologia"
+        - "Núcleo: trânsito"
+        - "Núcleo: multijogador e rede"
+        - "Núcleo: menus, comandos, escola, realidade virtual"
+        - "Família de autogiros (src/families/gyro)"
+        - "Família de planadores (src/families/glider)"
+        - "Uma família ou um jogo novo"
+        - "Ferramentas, testes, compilação ou aplicação de computador"
+        - "Outra coisa"
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: "O que propões"
+      description: "O que mudarias ou acrescentarias, e para quê."
+    validations:
+      required: true
+
+  - type: textarea
+    id: como
+    attributes:
+      label: "Como o farias"
+      description: "Se já o tens pensado: que ficheiros alteraria, que testes o verificam."
+
+  - type: textarea
+    id: referencias
+    attributes:
+      label: "Dados, fontes ou ligações"
+      description: "Para a física, a fonte de cada número (manual, ficha técnica, artigo)."

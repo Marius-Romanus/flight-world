@@ -1,0 +1,52 @@
+name: "💡 Proposition pour le code"
+description: "Un changement du cœur ou d'une famille d'appareils, un outil, un test…"
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Pour discuter d'un changement avant de s'y mettre. **Ce que vous voulez demander en tant que joueur** (un appareil,
+        un lieu, quelque chose du pilotage) va sur la page du jeu : [Autogiro](https://github.com/Marius-Romanus/autogiro/issues/new/choose).
+        Regardez d'abord les [issues ouvertes](https://github.com/Marius-Romanus/flight-world/issues?q=is%3Aissue+label%3Aenhancement) :
+        si quelqu'un l'a déjà proposé, laissez un 👍 là-bas.
+
+        *Vous pouvez écrire en espagnol, anglais, portugais, italien, français ou allemand.*
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Domaine"
+      description: "Ce qui touche au cœur change tous les jeux à la fois."
+      options:
+        - "Cœur : monde, relief, bâtiments, eau"
+        - "Cœur : graphismes, ciel et météo"
+        - "Cœur : trafic"
+        - "Cœur : multijoueur et réseau"
+        - "Cœur : menus, commandes, école, réalité virtuelle"
+        - "Famille des autogires (src/families/gyro)"
+        - "Famille des planeurs (src/families/glider)"
+        - "Une nouvelle famille ou un nouveau jeu"
+        - "Outils, tests, compilation ou application de bureau"
+        - "Autre chose"
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: "Ce que vous proposez"
+      description: "Ce que vous changeriez ou ajouteriez, et pourquoi."
+    validations:
+      required: true
+
+  - type: textarea
+    id: como
+    attributes:
+      label: "Comment vous le feriez"
+      description: "Si vous y avez déjà réfléchi : quels fichiers seraient touchés, quels tests le vérifient."
+
+  - type: textarea
+    id: referencias
+    attributes:
+      label: "Données, sources ou liens"
+      description: "Pour la physique, la source de chaque chiffre (manuel, fiche technique, article)."

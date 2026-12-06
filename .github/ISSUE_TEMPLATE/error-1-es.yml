@@ -1,0 +1,90 @@
+name: "🐞 Fallo en el código"
+description: "Algo que falla al arrancarlo desde el código, al compilarlo o en las pruebas."
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Esta plantilla es para quien trabaja con el código. **Si solo juegas**, avisa en la página del juego:
+        [Autogiro](https://github.com/Marius-Romanus/autogiro/issues/new/choose). Allí piden justo los datos que hacen falta.
+
+        *Puedes escribir en español, inglés, portugués, italiano, francés o alemán.*
+
+  - type: input
+    id: commit
+    attributes:
+      label: "Commit"
+      description: "La salida de `git rev-parse --short HEAD`."
+      placeholder: "7d459f5"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: edicion
+    attributes:
+      label: "Juego (edición)"
+      description: "`src/editions.ts`. La de `npm run dev` es Autogiro."
+      options:
+        - "Autogiro"
+        - "Planeador"
+        - "Otra (dilo abajo)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: como
+    attributes:
+      label: "Cómo lo arrancas"
+      multiple: true
+      options:
+        - "npm run dev"
+        - "npm run edition -- <juego> dev"
+        - "npm run build / npm run server"
+        - "npm run app:build (Tauri)"
+        - "Una prueba (npm run typecheck, fdm-test, crash-test, mp-test…)"
+        - "Otro (dilo abajo)"
+    validations:
+      required: true
+
+  - type: input
+    id: sistema
+    attributes:
+      label: "Sistema, navegador y gráfica"
+      placeholder: "Windows 11, Chrome 142, NVIDIA RTX 3060"
+
+  - type: input
+    id: coordenadas
+    attributes:
+      label: "Coordenadas"
+      description: "Si pasa en un sitio concreto: salen en la barra de arriba mientras vuelas."
+      placeholder: "40.2350° -4.0280°"
+
+  - type: textarea
+    id: que-pasa
+    attributes:
+      label: "Qué pasa"
+      description: "Lo que ves, y lo que esperabas que pasara."
+    validations:
+      required: true
+
+  - type: textarea
+    id: pasos
+    attributes:
+      label: "Cómo hacer que pase"
+      placeholder: |
+        1. npm run edition -- planeador dev
+        2. Elijo salida con torno en Ocaña
+        3. Al soltar el cable…
+
+  - type: textarea
+    id: registro
+    attributes:
+      label: "Errores de la consola o de la terminal"
+      description: "Se formatea como código, pega el texto tal cual."
+      render: shell
+
+  - type: textarea
+    id: capturas
+    attributes:
+      label: "Capturas o vídeo"
+      description: "Arrástralos aquí. Con F3 sale la telemetría (FPS, CPU, GPU) si es de rendimiento."

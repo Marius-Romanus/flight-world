@@ -2,9 +2,9 @@
 # (Planeador tendrá aquí su enlace cuando su página sea pública.)
 blank_issues_enabled: true
 contact_links:
-  - name: "🛩️ Juegas a Autogiro · You play Autogiro"
+  - name: "🛩️ Juegas a Autogiro · You play Autogiro · Jogas Autogiro · Giochi ad Autogiro · Vous jouez à Autogiro · Du spielst Autogiro"
     url: https://github.com/Marius-Romanus/autogiro/issues/new/choose
-    about: "Los fallos y las sugerencias del juego van en su página. · Game bugs and suggestions go to the game's page."
-  - name: "🔒 Fallo de seguridad · Security issue"
+    about: "Los fallos y las sugerencias del juego van en su página. · Game bugs and suggestions go to the game's page. · Os erros e as sugestões do jogo vão na página dele. · Bug e suggerimenti del gioco vanno nella sua pagina. · Les bugs et suggestions du jeu vont sur sa page. · Fehler und Vorschläge zum Spiel gehören auf seine Seite."
+  - name: "🔒 Fallo de seguridad · Security issue · Falha de segurança · Problema di sicurezza · Faille de sécurité · Sicherheitslücke"
     url: https://github.com/Marius-Romanus/autogiro/security/advisories/new
-    about: "Avísalo en privado, no en un issue público. · Report it privately, not in a public issue."
+    about: "Avísalo en privado, no en un issue público. · Report it privately, not in a public issue. · Avisa em privado, não num issue público. · Segnalalo in privato, non in una issue pubblica. · Signalez-le en privé, pas dans une issue publique. · Melde es privat, nicht in einem öffentlichen Issue."
