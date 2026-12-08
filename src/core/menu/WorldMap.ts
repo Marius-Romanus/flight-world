@@ -1,7 +1,7 @@
 // Mapa del mundo del menú (como el de los simuladores de vuelo): un globo terráqueo con la
 // ortofoto de Esri que se gira y se acerca con el ratón, los aeródromos del mundo
-// (OurAirports) y las salidas del simulador, un buscador (aeródromos, lugares y
-// coordenadas) y una ficha para elegir la salida: una cabecera de pista (de OpenStreetMap)
+// (OurAirports) y las salidas del simulador, un buscador (aeródromos, pueblos y ciudades del
+// nomenclátor propio de places.ts y coordenadas) y una ficha para elegir la salida: una cabecera de pista (de OpenStreetMap)
 // o cualquier punto del globo con su rumbo, en el suelo o en vuelo.
 //
 // Usa su propio WebGLRenderer mientras está abierto (el bucle principal deja de dibujar,
@@ -31,11 +31,14 @@ import * as TilesPlugins from '3d-tiles-renderer/plugins'
 import { LOCATIONS, locationCountry, locationName, locationNote, type Location, type StartMode } from '../config.ts'
 import { countryName, getLang, locale, t } from '../i18n.ts'
 import { skipEsriPlaceholders } from '../world/esriImagery.ts'
+import { mosaicOverlay } from '../world/imagery/mosaic.ts'
+import { placeLabelsOverlay } from '../world/imagery/placeLabels.ts'
 import {
   distanceM,
   elevationAt,
   findRunways,
   formatDms,
+  gazetteerResults,
   greatCircleM,
   isIcao,
   loadAirports,
@@ -48,6 +51,9 @@ import {
   type MapRunway,
   type PlaceResult,
 } from './mapData.ts'
+import { gazetteerReady, preloadGazetteer } from './places.ts'
+import { STORE_BUILD } from '../store.ts'
+import './placesText.ts'
 
 const { GeneratedSurfacePlugin, XYZTilesOverlay, ImageOverlayPlugin, TilesFadePlugin } = TilesPlugins as any
 
@@ -368,7 +374,7 @@ export class WorldMap {
           <span><i class="dot l"></i>${esc(t('wm.legend.airports'))}</span>
           <span class="wm-apt-error hidden">${esc(t('wm.airportsError'))}</span>
         </div>
-        <div class="wm-attrib">${esc(t('wm.attrib'))}</div>
+        <div class="wm-attrib">${esc(t(STORE_BUILD ? 'wm.attribStore' : 'wm.attribFree'))}</div>
       </div>`
     document.body.appendChild(root)
     this.root = root
@@ -444,8 +450,9 @@ export class WorldMap {
     const tiles = new TilesRenderer()
     tiles.registerPlugin(
       new GeneratedSurfacePlugin({
-        // (donde Esri no tiene imagen a un nivel, la del nivel anterior en vez de su cartel gris)
-        overlay: skipEsriPlaceholders(new XYZTilesOverlay({ url: ESRI, levels: 19 })),
+        // (donde Esri no tiene imagen a un nivel, la del nivel anterior en vez de su cartel gris;
+        // la versión de tienda, sin Esri: el mosaico de ortofotos nacionales y fondo mundial)
+        overlay: STORE_BUILD ? mosaicOverlay(XYZTilesOverlay, 19, true) : skipEsriPlaceholders(new XYZTilesOverlay({ url: ESRI, levels: 19 })),
         applyOverlayTexture: true,
       }),
     )
@@ -529,7 +536,8 @@ export class WorldMap {
   private setPlaceNames(on: boolean): void {
     if (!this.overlayPlugin) return
     if (on) {
-      this.labelsOverlay ??= new XYZTilesOverlay({ url: ESRI_PLACES, levels: 17 })
+      // (versión de tienda: rótulos propios con los nombres de OpenStreetMap, sin Esri)
+      this.labelsOverlay ??= STORE_BUILD ? placeLabelsOverlay(XYZTilesOverlay, getLang) : new XYZTilesOverlay({ url: ESRI_PLACES, levels: 17 })
       this.overlayPlugin.addOverlay(this.labelsOverlay)
     } else if (this.labelsOverlay) {
       this.overlayPlugin.deleteOverlay(this.labelsOverlay)
@@ -1443,6 +1451,32 @@ export class WorldMap {
         this.results.push({ icon: m.kind === 'C' ? '✈' : '★', name: m.title, detail: this.markerSub(m), go: () => this.goMarker(m) })
       }
     }
+    // pueblos y ciudades del nomenclátor propio (places.ts): se carga la primera vez que se escribe
+    // y, al llegar, se repite la búsqueda; los mejores van antes de los aeródromos por nombre
+    const gaz = gazetteerReady()
+    if (!gaz && nq.length >= 2) {
+      const same = () => {
+        const input = this.root?.querySelector<HTMLInputElement>('.wm-search input')
+        return input && input.value.trim() === q && document.activeElement === input ? input : null
+      }
+      void preloadGazetteer().then(
+        () => {
+          const input = same()
+          if (input) this.localSearch(input.value)
+        },
+        () => {
+          // (sin el archivo, p. ej. sin conexión: en la versión de tienda no hay otra búsqueda)
+          if (STORE_BUILD && same() && !this.results.length) this.drawResults(t('wm.searchError'))
+        },
+      )
+    }
+    const places = gaz ? gazetteerResults(gaz, q, getLang(), 8) : []
+    const pushPlace = (p: PlaceResult) => {
+      if (bestStarts < 0 && normalize(p.name).startsWith(nq)) bestStarts = this.results.length
+      this.results.push({ icon: '📍', name: p.name, detail: p.detail, go: () => this.goPlace(p) })
+    }
+    if (places.length && !(this.airportsReady && this.markers.some((m) => m.airport && (m.airport.code === up || m.airport.iata === up))))
+      for (const p of places.splice(0, 3)) pushPlace(p)
     // aeródromos: primero los que coinciden en código, luego por nombre o ciudad (por importancia)
     if (this.airportsReady && nq.length >= 2) {
       const exact: Marker[] = []
@@ -1466,9 +1500,15 @@ export class WorldMap {
         })
       }
     }
-    if (!coords) {
+    // el resto de pueblos, hasta llenar la lista
+    for (const p of places.slice(0, Math.max(0, 12 - this.results.length))) pushPlace(p)
+    // buscar en todo el mundo con Nominatim: solo en la versión libre (store.ts)
+    if (!coords && !STORE_BUILD) {
       this.results.push({ icon: '🔎', name: t('wm.searchWorld', { q }), detail: t('wm.searchWorldSub'), go: () => this.worldSearch(q) })
       this.resultSel = best >= 0 ? best : bestStarts >= 0 && nq.length >= 3 ? bestStarts : this.results.length - 1
+    } else if (!coords) {
+      this.resultSel = best >= 0 ? best : bestStarts >= 0 ? bestStarts : 0
+      if (!this.results.length) return nq.length < 2 ? this.drawResults() : this.drawResults(gaz ? t('wm.noResults') : t('wm.searching'))
     }
     this.drawResults()
   }

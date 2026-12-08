@@ -3,6 +3,9 @@
 // lectura de coordenadas escritas a mano.
 
 import { fetchVectorTile, latToY, lonToX, xToLon, yToLat } from '../world/mapTiles.ts'
+import { countryName } from '../i18n.ts'
+import { STORE_BUILD } from '../store.ts'
+import { loadGazetteer, localName, nearestPlace, searchGazetteer, type Gazetteer } from './places.ts'
 
 const DEG = Math.PI / 180
 
@@ -374,8 +377,9 @@ export async function elevationAt(lat: number, lon: number, signal: AbortSignal)
 }
 
 // ---------------------------------------------------------------------------
-// Búsqueda de lugares (Nominatim de OpenStreetMap; solo al pulsar Intro y como mucho
-// una petición por segundo, según su política de uso)
+// Búsqueda de lugares: el nomenclátor propio (places.ts, GeoNames) y, solo en la versión libre y
+// como último recurso, Nominatim de OpenStreetMap (al pulsar Intro y como mucho una petición por
+// segundo, según su política de uso). La versión de tienda (store.ts) busca solo en el nomenclátor.
 // ---------------------------------------------------------------------------
 
 export interface PlaceResult {
@@ -397,7 +401,30 @@ async function politely(): Promise<void> {
   lastQuery = Date.now()
 }
 
+/** Tamaño aproximado (m) de un pueblo o ciudad por sus habitantes (para la altura de la vista). */
+const townSize = (pop: number) => 1500 + 12 * Math.sqrt(Math.max(0, pop))
+
+/** Lugares del nomenclátor propio como resultados del buscador. */
+export function gazetteerResults(g: Gazetteer, q: string, lang: string, limit = 8): PlaceResult[] {
+  return searchGazetteer(g, q, limit, countryName).map(({ place: p }) => ({
+    name: localName(p.names, p.name, lang),
+    detail: [p.region ? localName(p.region.names, p.region.name, lang) : '', countryName(p.cc)].filter((s, i, a) => s && a.indexOf(s) === i).join(', '),
+    lat: p.lat,
+    lon: p.lon,
+    size: townSize(p.pop),
+    aerodrome: false,
+  }))
+}
+
+/**
+ * Búsqueda «en todo el mundo» (Intro). Versión libre: Nominatim, que también encuentra montañas,
+ * calles…; versión de tienda: el nomenclátor propio.
+ */
 export async function searchPlaces(q: string, lang: string, signal: AbortSignal): Promise<PlaceResult[]> {
+  if (STORE_BUILD) {
+    const g = await loadGazetteer()
+    return signal.aborted ? [] : gazetteerResults(g, q, lang, 12)
+  }
   await politely()
   const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&accept-language=${lang}&q=${encodeURIComponent(q)}`
   const r = await fetch(url, { signal })
@@ -420,8 +447,20 @@ export async function searchPlaces(q: string, lang: string, signal: AbortSignal)
   })
 }
 
-/** Nombre del pueblo o ciudad más cercano (Nominatim reverse, nivel ciudad). */
+/**
+ * Nombre del pueblo o ciudad más cercano: el del nomenclátor propio (hasta 30 km); si no hay ninguno
+ * tan cerca (mar, desierto…), en la versión libre se pregunta a Nominatim (reverse, nivel ciudad).
+ */
 export async function placeName(lat: number, lon: number, lang: string, signal: AbortSignal): Promise<string | null> {
+  try {
+    const g = await loadGazetteer()
+    if (signal.aborted) return null
+    const near = nearestPlace(g, lat, lon)
+    if (near) return `${localName(near.place.names, near.place.name, lang)}, ${countryName(near.place.cc)}`
+  } catch {
+    /* sin el archivo: lo de siempre */
+  }
+  if (STORE_BUILD || signal.aborted) return null
   await politely()
   if (signal.aborted) return null
   const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=${lang}&lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}`
