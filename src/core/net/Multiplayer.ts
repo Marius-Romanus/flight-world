@@ -48,6 +48,16 @@ import {
   type ScreenInset,
 } from './RemoteAircraft.ts'
 import { createOnlineHelp, hostKind, type OnlineHelp } from './onlineHelp.ts'
+import {
+  createSteamInvite,
+  steam,
+  steamFind,
+  steamHost,
+  steamSocketUrl,
+  steamUnhost,
+  watchSteamInvites,
+  type SteamInvite,
+} from './steamRooms.ts'
 import { Radio } from './radio/Radio.ts'
 import { waveIcon } from './radio/radioUi.ts'
 import { keyHint, keyIs, onBindingsChange } from '../input/bindings.ts'
@@ -145,7 +155,10 @@ interface Stored {
 }
 
 function loadStored(): Stored {
-  const def: Stored = { name: t('mp.defaultName', { n: Math.floor(10 + Math.random() * 90) }), server: '', collisions: true, tags: true }
+  // (en Steam, de entrada, el nombre que el jugador tiene allí)
+  const st = steam()
+  const name = st ? cleanName(st.name) : t('mp.defaultName', { n: Math.floor(10 + Math.random() * 90) })
+  const def: Stored = { name, server: '', collisions: true, tags: true }
   try {
     const raw = localStorage.getItem(STORE)
     if (raw) return { ...def, ...JSON.parse(raw) }
@@ -168,7 +181,17 @@ export class Multiplayer {
   private readonly stored = loadStored()
   private ws: WebSocket | null = null
   private pending: ClientMsg | null = null
+  /** se ha pedido crear o entrar y el servidor aún no ha contestado */
+  private joining = false
   private reconnectTries = 0
+  // Steam (solo en su compilación: steamRooms.ts). `steamLobby`: sala de Steam a la que estoy
+  // conectado como invitado ('' = mi servidor local o el que diga «Servidor de salas»);
+  // `steamHosting`: mi sala está publicada en Steam.
+  private steamLobby = ''
+  private steamHosting = false
+  private steamBusy = false
+  private steamTries = 0
+  private steamInvite: SteamInvite | null = null
 
   /** código de la sala ('' = fuera de sala) */
   code = ''
@@ -293,6 +316,8 @@ export class Multiplayer {
   // Conexión
   // -------------------------------------------------------------------------
   private serverUrl(): string {
+    // sala de Steam: el WebSocket va a mi propia app, que lo lleva hasta la del anfitrión
+    if (this.steamLobby) return steamSocketUrl(this.steamLobby)
     const s = this.stored.server.trim()
     if (!s) return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${MP_PATH}`
     let u = s.replace(/^http(s?):\/\//i, (_m, sec: string) => (sec ? 'wss://' : 'ws://'))
@@ -304,6 +329,7 @@ export class Multiplayer {
 
   private connect(first: ClientMsg): void {
     this.pending = first
+    this.joining = true
     const ws = this.ws
     if (ws && ws.readyState === WebSocket.OPEN) return this.flushPending()
     if (ws && ws.readyState === WebSocket.CONNECTING) return
@@ -358,9 +384,12 @@ export class Multiplayer {
         this.hooks.toast(t('mp.lostToast'))
         this.setStatus(t('mp.lostServer'), true)
       }
-    } else if (this.pending) {
+    } else if (this.pending || this.joining) {
+      // (por Steam el WebSocket local siempre abre: si no se llega al anfitrión, se cierra después)
       this.pending = null
-      this.setStatus(t('mp.cantConnect', { url: this.safeUrl() }), true)
+      this.joining = false
+      this.setStatus(this.steamLobby ? t('steam.cantJoin') : t('mp.cantConnect', { url: this.safeUrl() }), true)
+      this.steamLobby = ''
     }
     this.refreshUI()
   }
@@ -391,7 +420,61 @@ export class Multiplayer {
       this.setStatus(t('mp.badCode', { n: CODE_LENGTH }), true)
       return
     }
+    // Steam: la sala está en la app de quien la creó; se busca por su código
+    if (this.steamMode()) return void this.joinSteam(code)
     this.connect({ t: 'join', code, ...this.profile() })
+  }
+
+  // -------------------------------------------------------------------------
+  // Steam (compilación de Steam): salas sin túnel ni direcciones
+  // -------------------------------------------------------------------------
+  /** ¿Van las salas por Steam? (no si el jugador ha puesto un servidor de salas a mano) */
+  private steamMode(): boolean {
+    return !!steam() && !this.stored.server.trim()
+  }
+
+  /** Entra en la sala `code`; `lobby` es su sala de Steam si ya se sabe (una invitación). */
+  private async joinSteam(code: string, lobby?: string): Promise<void> {
+    if (this.steamBusy) return
+    this.steamBusy = true
+    this.setStatus(t('steam.searching', { code }))
+    const found = lobby ?? (await steamFind(code))
+    this.steamBusy = false
+    // (cambia el servidor: fuera la sala o la conexión que hubiera)
+    if (this.inRoom) this.leave()
+    const old = this.ws
+    this.ws = null
+    old?.close()
+    // sin sala de Steam con ese código puede ser una de este mismo ordenador: se prueba en local
+    this.steamLobby = found ?? ''
+    this.connect({ t: 'join', code, ...this.profile() })
+  }
+
+  /** Soy el anfitrión en mi propia app: la sala se publica en Steam para que entren los demás. */
+  private async publishSteam(): Promise<void> {
+    const code = this.code
+    const r = await steamHost(code)
+    if (this.code !== code) return
+    if (r?.ok) {
+      this.steamHosting = true
+      this.steamTries = 0
+      this.refreshUI()
+    } else if (r?.taken && this.steamTries < 3) {
+      // otra sala de Steam ya lleva ese código (cada app reparte los suyos): se crea otra
+      this.steamTries++
+      this.send({ t: 'leave' })
+      this.leaveLocal()
+      this.create()
+    } else this.setStatus(t('steam.notPublished'), true)
+  }
+
+  /** El jugador ha aceptado una invitación de Steam (también al abrir el juego con ella). */
+  private onSteamInvite(lobby: string, raw: string): void {
+    const code = normalizeCode(raw)
+    if (!isValidCode(code) || (this.inRoom && this.code === code)) return
+    this.hooks.toast(t('steam.accepted', { code }))
+    this.ui.codeInput.value = code
+    void this.joinSteam(code, lobby)
   }
 
   leave(): void {
@@ -411,6 +494,9 @@ export class Multiplayer {
     this.clearPeers()
     this.radio.roomLeft()
     this.lockConditions(false)
+    if (this.steamHosting) void steamUnhost()
+    this.steamHosting = false
+    this.steamLobby = ''
     const sock = this.ws
     this.ws = null
     sock?.close()
@@ -441,6 +527,7 @@ export class Multiplayer {
         this.onWelcome(m)
         return
       case 'error': {
+        this.joining = false
         const rejoining = this.reconnectTries > 0 && this.inRoom
         if (rejoining && m.code === 'noroom') {
           const code = this.code
@@ -503,6 +590,7 @@ export class Multiplayer {
 
   private onWelcome(m: Extract<ServerMsg, { t: 'welcome' }>): void {
     const rejoin = this.code === m.code
+    this.joining = false
     this.code = m.code
     this.myId = m.id
     this.hostId = m.hostId
@@ -518,6 +606,8 @@ export class Multiplayer {
     this.setUrlCode(m.code)
     this.setStatus('')
     this.refreshUI()
+    // Steam: la sala que llevo yo (está en mi app) se publica para que entren los demás
+    if (this.isHost && !this.steamLobby && this.steamMode()) void this.publishSteam()
     if (rejoin) {
       this.hooks.toast(t('mp.reconnected'))
       return
@@ -847,6 +937,7 @@ export class Multiplayer {
         <div class="mp-in hidden">
           <span class="mp-label" data-i18n="mp.room">${t('mp.room')}</span>
           <button id="mpRoomCode" class="mp-bigcode" title="${t('mp.copyCodeTitle')}" data-i18n-attr="title:mp.copyCodeTitle"></button>
+          <button id="mpSteamInvite" class="primary hidden" data-i18n="steam.invite">${t('steam.invite')}</button>
           <button id="mpLink" title="${t('mp.copyLinkTitle')}" data-i18n-attr="title:mp.copyLinkTitle" data-i18n="mp.copyLink">${t('mp.copyLink')}</button>
           <button id="mpLeave" data-i18n="mp.leave">${t('mp.leave')}</button>
         </div>
@@ -1008,6 +1099,17 @@ export class Multiplayer {
     ui.where.addEventListener('click', (e) => {
       if ((e.target as HTMLElement).closest('button')) this.onlineHelp.open()
     })
+    // Steam: invitar desde aquí (su capa no se dibuja sobre la app) en vez del túnel y del enlace
+    if (steam()) {
+      this.steamInvite = createSteamInvite()
+      section.querySelector('#mpSteamInvite')!.addEventListener('click', () => this.steamInvite?.open(this.code))
+      section.querySelector('#mpOnline')!.classList.add('hidden')
+      ui.link.classList.add('hidden')
+      const intro = section.querySelector<HTMLElement>('[data-i18n="mp.intro"]')!
+      intro.dataset.i18n = 'steam.intro'
+      intro.textContent = t('steam.intro')
+      watchSteamInvites((lobby, code) => this.onSteamInvite(lobby, code))
+    }
 
     // chat
     window.addEventListener('keydown', (e) => {
@@ -1127,7 +1229,13 @@ export class Multiplayer {
     const kind = hostKind()
     const where = ui.where
     where.replaceChildren()
-    if (inRoom && kind === 'local') {
+    // (por Steam no hay enlace que valer o no: los amigos entran desde su juego)
+    const bySteam = this.steamHosting || this.steamLobby !== ''
+    ui.section.querySelector('#mpSteamInvite')?.classList.toggle('hidden', !bySteam)
+    if (inRoom && bySteam) where.append(t('steam.where'))
+    else if (inRoom && this.steamMode()) {
+      /* publicándose en Steam */
+    } else if (inRoom && kind === 'local') {
       where.append(t('mp.whereLocal'))
       const b = el('button', 'mp-linkbtn', t('mp.howOnline'))
       b.type = 'button'

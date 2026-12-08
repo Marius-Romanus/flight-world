@@ -1,0 +1,15 @@
+{
+  "productName": "Flight World",
+  "identifier": "es.creativecode.flightworld",
+  "bundle": {
+    "active": false,
+    "shortDescription": "Simulador de vuelo sobre el mundo real",
+    "longDescription": "Autogiros y planeadores con física realista sobre el relieve, las ortofotos y los edificios reales, con multijugador.",
+    "icon": [
+      "icons/flightworld/32x32.png",
+      "icons/flightworld/128x128.png",
+      "icons/flightworld/128x128@2x.png",
+      "icons/flightworld/icon.ico"
+    ]
+  }
+}

@@ -28,6 +28,10 @@ open = "5"
 tauri-plugin-updater = "2"
 tauri-plugin-dialog = "2"
 sys-locale = "0.3"
+# Steam, solo en la compilación de Steam (`--features steam`): salas, invitaciones y red entre
+# jugadores sin túnel ni servidor propio (src/steam.rs)
+# (`raw-bindings`: invitar a la sala y pedir sus datos no están en la capa cómoda de la librería)
+steamworks = { version = "0.13", optional = true, features = ["raw-bindings"] }
 
 # botones de joystick por encima del 32 (src/hidpads.rs): hid.dll; la misma versión que ya trae Tauri
 [target.'cfg(windows)'.dependencies]
@@ -45,6 +49,9 @@ windows-registry = "0.6"
 # ajustes de WebKitGTK en Linux (src/main.rs, mod linux); la misma versión que usa wry
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = { version = "2.0", features = ["v2_40"] }
+
+[features]
+steam = ["dep:steamworks"]
 
 [profile.release]
 codegen-units = 1

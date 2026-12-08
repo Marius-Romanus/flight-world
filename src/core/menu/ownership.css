@@ -1,0 +1,51 @@
+/* Familias de aparatos que tiene el jugador, en el menú (src/core/menu/ownershipUi.ts). Mismo estilo
+   «Pista» que menu.css; va aparte para no tocar ese archivo. */
+
+/* cabecera: la silueta del juego en el que se está (edición con varios; las de los demás, ocultas) */
+#menu .m-logos {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+#menu .m-logos .m-logo.off {
+  display: none;
+}
+
+/* aparato de un juego sin comprar: se ve, con candado (los de los demás juegos no salen en el hangar) */
+#menu .ac-card[hidden] {
+  display: none;
+}
+/* (con aparatos de la lista `free` en un juego sin comprar: los que se pueden volar, delante) */
+#menu .ac-card.locked {
+  order: 1;
+}
+#menu .ac-card.locked img {
+  filter: grayscale(0.85) brightness(0.72);
+}
+#menu .ac-card.locked::after {
+  content: '';
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23f6c400' fill-rule='evenodd' d='M4 7V5a4 4 0 0 1 8 0v2h1v8H3V7zM6 7h4V5a2 2 0 0 0-4 0z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  border: 1.5px solid var(--m-sign);
+  background-color: var(--m-ink);
+  background-size: 15px;
+}
+
+/* por qué el botón de volar dice «Conseguir» */
+#menu .store-note {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--m-sign);
+  background: rgba(13, 13, 13, 0.72);
+  font-size: 13px;
+  line-height: 1.35;
+  color: #fff;
+}
+#menu .store-note[hidden] {
+  display: none;
+}

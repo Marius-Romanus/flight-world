@@ -21,6 +21,30 @@ export const EDITIONS: Record<string, Edition> = {
     families: ['gyro'],
     ready: true,
   },
+  // El juego de Steam: uno solo con todas las familias dentro, y cada familia se compra aparte
+  // (src/core/ownership.ts). Así todos comparten salas, tenga cada uno la familia que tenga.
+  // Cada familia es dentro un juego con lo suyo (cartel, hangar, escuela): se elige al arrancar en la
+  // portada «elige tu juego» (src/core/menu/gamePicker.ts).
+  // Se compila con VITE_EDITION=flightworld VITE_STORE=steam (tools/steam-build.mjs).
+  flightworld: {
+    id: 'flightworld',
+    name: 'Flight World',
+    title: {
+      es: 'Flight World · Simulador de vuelo sobre el mundo real',
+      en: 'Flight World · Flight simulator over the real world',
+      pt: 'Flight World · Simulador de voo sobre o mundo real',
+      it: 'Flight World · Simulatore di volo sul mondo reale',
+      fr: 'Flight World · Simulateur de vol sur le monde réel',
+      de: 'Flight World · Flugsimulator über der echten Welt',
+    },
+    // (los carteles de sus familias superpuestos: lo escribe tools/edition-icon.mjs)
+    icon: 'src-tauri/icons/flightworld/app-icon.svg',
+    // (la primera es la que queda delante en el icono; los ultraligeros, cuando tengan aparatos)
+    families: ['gyro', 'glider'],
+    // (en la portada, como «Próximamente»: al tener aparatos pasa a `families`)
+    soon: ['ultralight'],
+    ready: true,
+  },
   // Los dos siguientes llevan nombre provisional hasta que se publiquen.
   planeador: {
     id: 'planeador',

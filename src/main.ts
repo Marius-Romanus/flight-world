@@ -24,6 +24,7 @@ import { Graphics, LIGHT_LAYER } from './core/render/Graphics.ts'
 import { usesIgnTerrain, World, type GroundSample } from './core/world/World.ts'
 import { hasIgnTerrain } from './core/world/HeightSource.ts'
 import { setupCatastroMenu } from './core/world/catastro/catastroMenu.ts'
+import { syncSceneryMenu } from './core/world/imagery/sceneryMenu.ts'
 import { Autogyro } from './families/gyro/sim/autogyro.ts'
 import { defaultControls } from './core/sim/controls.ts'
 import type { Environment, FlightModel, GroundProvider, PilotAid } from './core/sim/flight.ts'
@@ -60,8 +61,11 @@ import type { RoomConditions } from './core/net/protocol.ts'
 import { WorldMap, type MapPick } from './core/menu/WorldMap.ts'
 import { buildLocationSelect, localizeLocationSelect, showDeparture, syncCurrentDeparture } from './core/menu/locationSelect.ts'
 import { menuBack, refreshMenuUi, setupMenuUi } from './core/menu/menuUi.ts'
+import { setupOwnershipUi, storeBlocks, storeFlyLabel } from './core/menu/ownershipUi.ts'
+import { canFly } from './core/ownership.ts'
 import { setupControlsMenu } from './core/menu/controlsMenu.ts'
 import { MenuOrbit } from './core/menu/menuOrbit.ts'
+import './core/menu/credits.ts'
 import { setupFuelMenu } from './core/menu/fuelMenu.ts'
 import { applyPowerplantSettings, powerplantFrame, powerplantGuide, powerplantHud, requestFailure, toggleEngine } from './core/hud/engineUi.ts'
 import { setupWeatherMenu, syncAirControls } from './core/menu/weatherMenu.ts'
@@ -141,7 +145,10 @@ type State = 'loading' | 'flying' | 'crashed'
  */
 function hangarAircraft(s: Settings): string {
   const list = hangar()
-  if (list.length && !list.some((a) => a.id === s.aircraft)) s.aircraft = (list.find((a) => a.starter) ?? list[0]).id
+  // (versión de tienda: de una familia que no se tiene tampoco; el de empezar de las que sí)
+  const mine = list.filter((a) => canFly(a.id, a.family))
+  const ok = mine.length ? mine : list
+  if (ok.length && !ok.some((a) => a.id === s.aircraft)) s.aircraft = (ok.find((a) => a.starter) ?? ok[0]).id
   return s.aircraft
 }
 
@@ -1573,6 +1580,8 @@ class App {
   }
 
   private closeMenu(): void {
+    // (un aparato de una familia sin comprar se mira en el menú, pero no se sale a volar con él)
+    if (storeBlocks(this.settings.aircraft, false)) return
     this.menuOpen = false
     $('menu').classList.add('hidden')
     this.sound.start()
@@ -1763,6 +1772,15 @@ class App {
         refreshMenuUi()
       },
     })
+    // familias de aparatos que tiene el jugador y lo propio de la versión de tienda (src/core/menu/ownershipUi.ts)
+    setupOwnershipUi({
+      aircraft: () => s.aircraft,
+      refresh: () => {
+        this.updateFlyLabel()
+        refreshMenuUi()
+      },
+      toast: (msg, secs) => this.toast(msg, secs),
+    })
     // temperatura, QNH y tiempo real (src/core/menu/weatherMenu.ts)
     setupWeatherMenu({
       settings: s,
@@ -1856,6 +1874,8 @@ class App {
     set('airTrafficVoice', s.airTrafficVoice)
     set('power', s.power)
     set('catastro', s.catastro)
+    // (versión de tienda: fuera de España no hay foto, relieve ni Catastro que elegir)
+    syncSceneryMenu(this.currentLocation().lat, this.currentLocation().lon)
     syncCurrentDeparture($('location') as HTMLSelectElement, s)
     set('location', s.locationId)
     set('customLat', s.customLat)
@@ -1980,13 +2000,17 @@ class App {
 
   /** «Continuar» con un vuelo en marcha; «Volar» si se va a salir (también tras elegir otra salida). */
   private updateFlyLabel(): void {
-    $('flyLabel').textContent = t(this.departed && this.state !== 'crashed' && this.world ? 'menu.continue' : 'menu.fly')
+    // («Conseguir» si el aparato elegido es de una familia sin comprar: src/core/menu/ownershipUi.ts)
+    $('flyLabel').textContent =
+      storeFlyLabel(this.settings.aircraft) ?? t(this.departed && this.state !== 'crashed' && this.world ? 'menu.continue' : 'menu.fly')
   }
 
   /** Botón Volar: re-aparece si cambió el escenario/lugar; si no, continúa. */
   private fly(): void {
     clearTimeout(this.previewTimer)
     const s = this.settings
+    // familia sin comprar: el botón abre la tienda
+    if (storeBlocks(s.aircraft, true)) return
     if (s.scenery === 'google' && !s.googleKey) {
       alert(t('alert.googleKey'))
       return

@@ -27,10 +27,12 @@ struct AppState {
 /// Abre el primer puerto libre de la lista en todas las interfaces (para que entren amigos
 /// de la misma red o un túnel). Escucha desde ya: la ventana puede cargar aunque el bucle
 /// de `serve` aún no haya arrancado.
-pub fn bind(ports: &[u16]) -> io::Result<(TcpListener, u16)> {
+pub fn bind(ports: &[u16], lan: bool) -> io::Result<(TcpListener, u16)> {
+    // (`lan`: también para los demás ordenadores de la red; si no, solo para este)
+    let ip = if lan { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST };
     let mut last = io::Error::new(io::ErrorKind::AddrInUse, "sin puertos");
     for &port in ports {
-        match TcpListener::bind(SocketAddr::from((Ipv4Addr::UNSPECIFIED, port))) {
+        match TcpListener::bind(SocketAddr::from((ip, port))) {
             Ok(l) => {
                 l.set_nonblocking(true)?;
                 return Ok((l, port));
@@ -41,22 +43,28 @@ pub fn bind(ports: &[u16]) -> io::Result<(TcpListener, u16)> {
     Err(last)
 }
 
-pub async fn serve(listener: TcpListener, root: PathBuf, rooms: Rooms) {
+/// `extra`: rutas añadidas por fuera (las de Steam en su compilación: steam.rs).
+pub async fn serve(listener: TcpListener, root: PathBuf, rooms: Rooms, extra: Option<Router>) {
     let listener = match tokio::net::TcpListener::from_std(listener) {
         Ok(l) => l,
         Err(e) => return log(&format!("no se pudo escuchar: {e}")),
     };
     let state = AppState { root: Arc::new(root), rooms };
-    let app = Router::new()
+    let mut app = Router::new()
         .route("/mp", get(mp))
         // edificios del Catastro (sus zips no se pueden pedir desde la página): ver catastro.rs
         .route("/catastro/{*path}", get(crate::catastro::proxy))
         // tejados de OSM del mundo (adjunto de GitHub sin CORS, por rangos): ver tejados.rs
         .route("/tejados/{file}", get(crate::tejados::proxy))
+        // tiempo real de la versión de tienda (MET Norway pide User-Agent propio y caché): ver meteo.rs
+        .route("/meteo/locationforecast", get(crate::meteo::proxy))
         // botones de joystick por encima del 32 (hidpads.rs)
         .route("/pads", get(pads))
         .fallback(static_file)
         .with_state(state);
+    if let Some(extra) = extra {
+        app = app.merge(extra);
+    }
     if let Err(e) = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await {
         log(&format!("servidor detenido: {e}"));
     }
@@ -148,8 +156,29 @@ mod tests {
         let secs: u64 = std::env::var("MP_TEST_SECS").ok().and_then(|p| p.parse().ok()).unwrap_or(120);
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).expect("puerto ocupado");
         listener.set_nonblocking(true).expect("no bloqueante");
-        let task = tokio::spawn(serve(listener, std::env::temp_dir(), Rooms::default()));
-        log(&format!("salas en ws://127.0.0.1:{port}/mp durante {secs} s"));
+        // /tunnel-test: las mismas salas, pero entrando por el túnel de la compilación de Steam
+        // (tunnel.rs) con una red de mentira en medio; se le pasa la misma batería:
+        //     MP_URL=ws://127.0.0.1:47899/tunnel-test npm run mp-test
+        let rooms = Rooms::default();
+        let through = rooms.clone();
+        let extra = Router::new().route(
+            "/tunnel-test",
+            get(move |ws: WebSocketUpgrade| {
+                let rooms = through.clone();
+                async move {
+                    ws.max_message_size(MAX_PAYLOAD).max_frame_size(MAX_PAYLOAD).on_upgrade(move |socket| async move {
+                        use crate::tunnel::{pipe, pump_ws, tests::relay, TunnelLink};
+                        let (guest, guest_net) = pipe();
+                        let (host, host_net) = pipe();
+                        tokio::spawn(crate::rooms::handle_link(rooms, TunnelLink(host)));
+                        tokio::spawn(relay(guest_net, host_net));
+                        pump_ws(socket, guest).await
+                    })
+                }
+            }),
+        );
+        let task = tokio::spawn(serve(listener, std::env::temp_dir(), rooms, Some(extra)));
+        log(&format!("salas en ws://127.0.0.1:{port}/mp y /tunnel-test durante {secs} s"));
         tokio::time::sleep(std::time::Duration::from_secs(secs)).await;
         task.abort();
     }

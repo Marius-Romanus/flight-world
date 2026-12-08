@@ -26,3 +26,6 @@ blender/previews/*/compare_*.png
 blender/previews/crew/*
 !blender/previews/crew/*sheet_*.png
 !blender/previews/crew/tocados.jpg
+
+# compilación de Steam (tools/steam-build.mjs): contenido, voces, guiones y registros
+/steam/

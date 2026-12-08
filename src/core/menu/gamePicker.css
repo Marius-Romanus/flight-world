@@ -1,0 +1,302 @@
+/* Portada «elige tu juego» de una edición con varios juegos (src/core/menu/gamePicker.ts). Va dentro
+   del menú, por encima de todo lo suyo, con su mismo estilo «Pista». */
+
+#menu .gp {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  padding: 28px 30px;
+  overflow: auto;
+  background: rgba(6, 8, 10, 0.93);
+}
+#menu .gp[hidden] {
+  display: none;
+}
+/* (el aviso de carga del escenario va por encima del menú, justo donde el título de la portada: vuelve al entrar en un juego) */
+body:has(#gamePicker:not([hidden])) #loading {
+  visibility: hidden;
+}
+/* (centrada; si no cabe, se desplaza entera sin cortarse por arriba) */
+#menu .gp-in {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 26px;
+  margin: auto;
+  max-width: 100%;
+}
+
+#menu .gp-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+#menu .gp-icon {
+  width: 68px;
+  height: 68px;
+  margin-bottom: 14px;
+}
+#menu .gp-brand {
+  margin: 0;
+  font: 700 46px/1 var(--m-cond);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  /* (el espaciado deja un hueco tras la última letra: se compensa para que quede centrado) */
+  padding-left: 0.14em;
+}
+#menu .gp-title {
+  margin: 10px 0 0;
+  font: 600 19px/1.2 var(--m-cond);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--m-sign);
+}
+
+#menu .gp-warn {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--m-sign);
+  background: rgba(255, 255, 255, 0.07);
+  font-size: 14px;
+}
+#menu .gp-warn[hidden] {
+  display: none;
+}
+
+#menu .gp-cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: stretch;
+  gap: 20px;
+}
+#menu .gp-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 300px;
+  padding: 26px 22px 22px;
+  border: 1.5px solid var(--m-faint);
+  background: rgba(255, 255, 255, 0.05);
+  text-align: center;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+#menu .gp-card:hover,
+#menu .gp-card:focus-within {
+  border-color: var(--m-sign);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* el cartel del juego: el mismo de su icono, amarillo sobre negro */
+#menu .gp-sign {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 148px;
+  height: 148px;
+  border: 7px solid var(--m-sign);
+  background: var(--m-ink);
+  color: var(--m-sign);
+  box-shadow: 0 0 0 3px var(--m-ink);
+}
+#menu .gp-logo {
+  width: auto;
+  height: auto;
+  max-width: 80%;
+  max-height: 62%;
+}
+/* juego sin comprar: el cartel apagado, con su candado */
+#menu .gp-card.try .gp-sign,
+#menu .gp-card.locked .gp-sign {
+  border-color: rgba(255, 255, 255, 0.4);
+  color: rgba(255, 255, 255, 0.55);
+}
+#menu .gp-card.try .gp-sign::after,
+#menu .gp-card.locked .gp-sign::after {
+  content: '';
+  position: absolute;
+  top: -16px;
+  right: -16px;
+  width: 30px;
+  height: 30px;
+  border: 1.5px solid var(--m-sign);
+  background: var(--m-ink)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23f6c400' fill-rule='evenodd' d='M4 7V5a4 4 0 0 1 8 0v2h1v8H3V7zM6 7h4V5a2 2 0 0 0-4 0z'/%3E%3C/svg%3E")
+    center / 16px no-repeat;
+}
+
+#menu .gp-name {
+  margin: 20px 0 0;
+  /* (--gp-fit: lo que hay que encoger un nombre largo para que quepa, «Ultraleichtflugzeuge») */
+  font: 700 calc(34px * var(--gp-fit, 1)) / 1 var(--m-cond);
+  white-space: nowrap;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+#menu .gp-line {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--m-muted);
+}
+#menu .gp-meta {
+  margin: 12px 0 0;
+  font: 600 15px/1.2 var(--m-cond);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+#menu .gp-state {
+  margin: 12px 0 0;
+  font: 600 15px/1.2 var(--m-cond);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--m-sign);
+}
+#menu .gp-gift {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--m-muted);
+}
+
+#menu .gp-acts {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: 8px;
+  /* (los botones, abajo en todas las tarjetas aunque una tenga más líneas) */
+  margin-top: auto;
+  padding-top: 20px;
+}
+/* uno bajo otro y a todo el ancho: en alemán o en francés no caben dos en una línea */
+#menu .gp-acts button {
+  width: 100%;
+  height: 48px;
+  padding: 0 16px;
+  font: 700 22px/1 var(--m-cond);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+#menu .gp-acts .gp-alt {
+  height: 40px;
+  font-size: 17px;
+  font-weight: 600;
+}
+#menu .gp-go {
+  background: var(--m-sign);
+  color: var(--m-ink);
+}
+#menu .gp-go:hover {
+  background: #ffd21f;
+}
+#menu .gp-alt {
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.45);
+}
+#menu .gp-alt:hover {
+  box-shadow: inset 0 0 0 1.5px #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+#menu .gp-acts button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+/* juego anunciado: aún no se puede entrar */
+#menu .gp-card.soon {
+  border-style: dashed;
+  background: none;
+  cursor: default;
+  opacity: 0.6;
+}
+#menu .gp-card.soon:hover {
+  border-color: var(--m-faint);
+  background: none;
+}
+#menu .gp-card.soon .gp-sign {
+  border: 2px dashed rgba(255, 255, 255, 0.5);
+  background: none;
+  box-shadow: none;
+}
+#menu .gp-soon {
+  padding: 0 8px;
+  font: 600 16px/1.2 var(--m-cond);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #fff;
+}
+
+#menu .gp-foot {
+  margin: 0;
+  max-width: 640px;
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--m-muted);
+}
+
+/* pantalla baja (portátil a 720 de alto, ventana pequeña): todo más junto */
+@media (max-height: 760px) {
+  #menu .gp-in {
+    gap: 18px;
+  }
+  #menu .gp-icon {
+    width: 48px;
+    height: 48px;
+    margin-bottom: 8px;
+  }
+  #menu .gp-brand {
+    font-size: 36px;
+  }
+  #menu .gp-card {
+    padding: 18px 20px 18px;
+  }
+  #menu .gp-sign {
+    width: 112px;
+    height: 112px;
+    border-width: 6px;
+  }
+  #menu .gp-name {
+    margin-top: 14px;
+    font-size: calc(29px * var(--gp-fit, 1));
+  }
+  #menu .gp-acts {
+    padding-top: 14px;
+  }
+  /* («Prossimamente» no cabe en el cartel pequeño al tamaño normal) */
+  #menu .gp-soon {
+    font-size: 13px;
+    letter-spacing: 0.08em;
+  }
+}
+
+/* --- cabecera del menú dentro de un juego: su nombre, y pulsándolo se vuelve a la portada --- */
+#menu .gp-switch {
+  cursor: pointer;
+  padding: 4px 10px 4px 4px;
+  margin: -4px -10px -4px -4px;
+  transition: background 0.15s;
+}
+#menu .gp-switch:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+#menu .gp-switch:focus-visible {
+  outline: 2px solid var(--m-sign);
+  outline-offset: 2px;
+}
+/* (la flechita: aquí se cambia de juego) */
+#menu .gp-switch .m-word {
+  white-space: nowrap;
+}
+#menu .gp-switch .m-word::after {
+  content: '';
+  display: inline-block;
+  margin-left: 0.3em;
+  vertical-align: 0.14em;
+  border: 0.22em solid transparent;
+  border-top-color: var(--m-sign);
+  border-bottom-width: 0;
+}

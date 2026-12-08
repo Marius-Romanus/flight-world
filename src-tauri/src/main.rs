@@ -15,9 +15,15 @@
 
 mod catastro;
 mod hidpads;
+mod meteo;
 mod rooms;
+#[cfg(feature = "steam")]
+mod steam;
 mod tejados;
 mod server;
+// (sin Steam solo lo usan las pruebas)
+#[cfg_attr(not(feature = "steam"), allow(dead_code))]
+mod tunnel;
 mod updates;
 mod xr;
 
@@ -29,7 +35,16 @@ use tauri::{App, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 /// Puertos que prueba, en orden. Lo guardado por el juego (idioma, clave de Google, ajustes,
 /// nombre de piloto) va en el localStorage de http://localhost:<puerto>, así que conviene que
 /// casi siempre salga el mismo: uno poco habitual y solo se pasa al siguiente si está ocupado.
+#[cfg(not(feature = "steam"))]
 const PORTS: [u16; 8] = [47800, 47801, 47802, 47803, 47804, 47805, 47806, 47807];
+/// La compilación de Steam usa otros: puede estar abierta a la vez que la app libre, y el puerto
+/// decide dónde guarda la página sus ajustes.
+#[cfg(feature = "steam")]
+const PORTS: [u16; 8] = [47820, 47821, 47822, 47823, 47824, 47825, 47826, 47827];
+
+/// ¿El servidor del juego escucha en la red local (para que entren amigos de la misma wifi desde
+/// su navegador)? En Steam no: los amigos entran por Steam.
+const LAN: bool = !cfg!(feature = "steam");
 
 /// Chromium (WebView2): sin las ventanas y comprobaciones de Edge que no pintan nada aquí
 /// (lo que wry pone por defecto), con la gráfica dedicada en portátiles con dos GPU y con
@@ -70,6 +85,11 @@ const PAGE_JS: &str = r#"
 "#;
 
 fn main() {
+    // Steam, con el juego abierto por fuera (doble clic en el .exe): lo reabre Steam (steam.rs)
+    #[cfg(feature = "steam")]
+    if steam::must_restart() {
+        return;
+    }
     #[cfg(target_os = "linux")]
     linux::before_start();
     tauri::Builder::default()
@@ -79,22 +99,45 @@ fn main() {
                 let _ = w.unminimize();
                 let _ = w.set_focus();
             }
+            // Steam abre otra copia con `+connect_lobby <id>` al aceptar una invitación
+            #[cfg(feature = "steam")]
+            if let Some(s) = app.try_state::<steam::Steam>() {
+                s.launch_args(&_args);
+            }
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         // Ajustes › Realidad virtual: otro programa del visor (xr.rs)
         .invoke_handler(tauri::generate_handler![xr::xr_runtime])
         .setup(|app| {
-            // versión nueva en GitHub → lo pregunta (updates.rs); también si el juego no arranca
-            updates::check_in_background(app.handle().clone());
+            // versión nueva en GitHub → lo pregunta (updates.rs); también si el juego no arranca.
+            // En Steam no: de actualizar se encarga Steam.
+            if !cfg!(feature = "steam") {
+                updates::check_in_background(app.handle().clone());
+            }
             let dist = find_dist(app);
             if !dist.join("index.html").is_file() {
                 return error_window(app, &format!("No encuentro el juego en {}", dist.display()));
             }
-            match server::bind(&PORTS) {
+            match server::bind(&PORTS, LAN) {
                 Ok((listener, port)) => {
-                    tauri::async_runtime::spawn(server::serve(listener, dist, rooms::Rooms::default()));
-                    game_window(app, port)
+                    let rooms = rooms::Rooms::default();
+                    // Steam (solo en su compilación): salas e invitaciones sin túnel (steam.rs)
+                    #[cfg(feature = "steam")]
+                    let (steam_info, extra) = {
+                        let args: Vec<String> = std::env::args().collect();
+                        match steam::start(rooms.clone(), &args) {
+                            Some(s) => {
+                                app.manage(s.clone());
+                                (s.info(), Some(steam::routes(s)))
+                            }
+                            None => (serde_json::Value::Null, None),
+                        }
+                    };
+                    #[cfg(not(feature = "steam"))]
+                    let (steam_info, extra) = (serde_json::Value::Null, None);
+                    tauri::async_runtime::spawn(server::serve(listener, dist, rooms, extra));
+                    game_window(app, port, steam_info)
                 }
                 Err(e) => error_window(
                     app,
@@ -119,21 +162,32 @@ fn find_dist(app: &App) -> PathBuf {
     installed
 }
 
-fn game_window(app: &App, port: u16) -> Result<(), Box<dyn std::error::Error>> {
+/// Nombre del juego en la ventana: el de la configuración con que se compiló (tauri.conf.json, o
+/// el de otra edición: tauri.steam.conf.json).
+fn title(app: &App) -> String {
+    app.config().product_name.clone().unwrap_or_else(|| "Autogiro".into())
+}
+
+fn game_window(app: &App, port: u16, steam: serde_json::Value) -> Result<(), Box<dyn std::error::Error>> {
     let info = serde_json::json!({
         "version": app.package_info().version.to_string(),
         "port": port,
-        "lan": server::lan_ip(),
+        "lan": if LAN { server::lan_ip() } else { None },
         "os": std::env::consts::OS,
         // runtime de OpenXR para el visor (antes de crear WebView2: puede poner XR_RUNTIME_JSON)
         "xr": xr::setup(app.handle()),
+        // compilación de Steam con Steam abierto: nombre, id y clave de las rutas /steam (steam.rs)
+        "steam": steam,
     });
     let init = format!("window.__AUTOGIRO_APP__ = Object.freeze({info});\n{PAGE_JS}");
 
     let mut args = BROWSER_ARGS.to_string();
-    // para depurar la app instalada desde fuera (Chrome DevTools Protocol)
-    if let Ok(p) = std::env::var("AUTOGIRO_DEVTOOLS_PORT") {
-        args.push_str(&format!(" --remote-debugging-port={p}"));
+    // para depurar la app instalada desde fuera (Chrome DevTools Protocol); en la que se publica
+    // en Steam, no
+    if cfg!(any(not(feature = "steam"), debug_assertions)) {
+        if let Ok(p) = std::env::var("AUTOGIRO_DEVTOOLS_PORT") {
+            args.push_str(&format!(" --remote-debugging-port={p}"));
+        }
     }
 
     let is_game = move |u: &Url| {
@@ -142,7 +196,7 @@ fn game_window(app: &App, port: u16) -> Result<(), Box<dyn std::error::Error>> {
     };
 
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(format!("http://localhost:{port}/").parse()?))
-        .title("Autogiro")
+        .title(title(app))
         .inner_size(1600.0, 900.0)
         .min_inner_size(960.0, 600.0)
         .center()
@@ -226,7 +280,7 @@ fn open_outside(u: &Url) -> bool {
 fn error_window(app: &App, msg: &str) -> Result<(), Box<dyn std::error::Error>> {
     let init = format!("window.__AUTOGIRO_ERROR__ = {};", serde_json::to_string(msg)?);
     WebviewWindowBuilder::new(app, "error", WebviewUrl::App("index.html".into()))
-        .title("Autogiro")
+        .title(title(app))
         .inner_size(640.0, 360.0)
         .center()
         .initialization_script(init)

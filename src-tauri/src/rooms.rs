@@ -112,8 +112,34 @@ impl Rooms {
     }
 }
 
+/// Por dónde llega un cliente: el WebSocket de /mp o, en la compilación de Steam, el túnel
+/// por la red de Steam (tunnel.rs). Para las salas son lo mismo.
+pub trait Link: Send {
+    /// ¿Hay que vigilar la conexión con ping/pong? (la red de Steam ya trae su propio latido)
+    const HEARTBEAT: bool;
+    /// Siguiente mensaje; `None` cuando la conexión se ha cerrado o ha fallado.
+    fn recv(&mut self) -> impl std::future::Future<Output = Option<Message>> + Send;
+    /// `false` si ya no se puede enviar.
+    fn send(&mut self, m: Message) -> impl std::future::Future<Output = bool> + Send;
+}
+
+impl Link for WebSocket {
+    const HEARTBEAT: bool = true;
+    async fn recv(&mut self) -> Option<Message> {
+        WebSocket::recv(self).await.and_then(Result::ok)
+    }
+    async fn send(&mut self, m: Message) -> bool {
+        WebSocket::send(self, m).await.is_ok()
+    }
+}
+
 /// Atiende una conexión WebSocket de /mp hasta que se cierra.
-pub async fn handle_socket(rooms: Rooms, mut socket: WebSocket) {
+pub async fn handle_socket(rooms: Rooms, socket: WebSocket) {
+    handle_link(rooms, socket).await
+}
+
+/// Atiende a un cliente, llegue por donde llegue, hasta que se va.
+pub async fn handle_link<L: Link>(rooms: Rooms, mut socket: L) {
     let (tx, mut rx) = unbounded_channel::<Message>();
     let id = {
         let mut s = rooms.lock();
@@ -136,7 +162,7 @@ pub async fn handle_socket(rooms: Rooms, mut socket: WebSocket) {
     loop {
         tokio::select! {
             msg = socket.recv() => match msg {
-                Some(Ok(Message::Text(text))) => {
+                Some(Message::Text(text)) => {
                     let now = Instant::now();
                     tokens = (tokens + now.duration_since(last_refill).as_secs_f64() * RATE).min(BURST);
                     last_refill = now;
@@ -147,27 +173,27 @@ pub async fn handle_socket(rooms: Rooms, mut socket: WebSocket) {
                     rooms.lock().handle(id, text.as_str());
                 }
                 // voz de la radio: el cubo se gasta solo con paquetes que se reenviarían
-                Some(Ok(Message::Binary(data))) => {
+                Some(Message::Binary(data)) => {
                     let s = rooms.lock();
                     if s.voice_ok(id, &data) && voice.take(data.len()) {
                         s.voice(id, &data);
                     }
                 }
-                Some(Ok(Message::Pong(_))) => alive = true,
-                Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
-                Some(Ok(_)) => {} // ping (el pong lo contesta la librería)
+                Some(Message::Pong(_)) => alive = true,
+                Some(Message::Close(_)) | None => break,
+                Some(_) => {} // ping (el pong lo contesta la librería)
             },
             Some(out) = rx.recv() => {
-                if socket.send(out).await.is_err() {
+                if !socket.send(out).await {
                     break;
                 }
             }
-            _ = beat.tick() => {
+            _ = beat.tick(), if L::HEARTBEAT => {
                 if !alive {
                     break;
                 }
                 alive = false;
-                if socket.send(Message::Ping(Default::default())).await.is_err() {
+                if !socket.send(Message::Ping(Default::default())).await {
                     break;
                 }
             }

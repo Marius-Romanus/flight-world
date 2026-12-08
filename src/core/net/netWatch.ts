@@ -18,19 +18,32 @@
 
 import { onLangChange, t } from '../i18n.ts'
 import { desktopApp } from './appHelp.ts'
+import { STORE_BUILD } from '../store.ts'
+import { imageryHosts } from '../world/imagery/providers.ts'
+import '../world/imagery/imageryText.ts'
 import './netWatch.css'
 
 /** Servicio de cada servidor vigilado (lo demás, incluido el propio servidor del juego, no se mira). */
 const HOSTS: Record<string, string> = {
   'tiles.openfreemap.org': 'ofm',
-  'server.arcgisonline.com': 'esri',
   'www.ign.es': 'pnoa',
   'qm-mdt.idee.es': 'mdt',
   's3.amazonaws.com': 'terrarium',
-  'openinframap.org': 'power',
-  'api.open-meteo.com': 'meteo',
-  'nominatim.openstreetmap.org': 'search',
   'tile.googleapis.com': 'google',
+}
+if (STORE_BUILD) {
+  // la versión de tienda no usa Esri: ortofotos nacionales y el fondo de NASA GIBS (world/imagery/)
+  for (const [h, svc] of imageryHosts()) HOSTS[h] = svc
+} else {
+  // Solo la versión libre (la de tienda se compila sin estos nombres): Esri, los tendidos de
+  // OpenInfraMap, el tiempo de Open-Meteo y el buscador de Nominatim. La de tienda pide el tiempo a
+  // MET Norway por el servidor del juego (/meteo/…) y busca los sitios en su nomenclátor (places.bin).
+  Object.assign(HOSTS, {
+    'server.arcgisonline.com': 'esri',
+    'openinframap.org': 'power',
+    'api.open-meteo.com': 'meteo',
+    'nominatim.openstreetmap.org': 'search',
+  })
 }
 
 /** Un fallo antes de esto (ms) no ha llegado a la red: lo ha cortado el propio navegador. */
