@@ -1,0 +1,117 @@
+/* Créditos y licencias (credits.ts): botón en el pie del menú y su ventana. */
+
+#menu .m-foot .m-credits {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: rgba(255, 255, 255, 0.62);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+#menu .m-foot .m-credits:hover {
+  color: #fff;
+  text-decoration: underline;
+}
+
+dialog#credits {
+  width: min(760px, 92vw);
+  max-height: 86vh;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  background: #111316;
+  color: #e9e9e9;
+  font: 14px/1.45 Barlow, Inter, system-ui, sans-serif;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+dialog#credits:not([open]) {
+  display: none;
+}
+dialog#credits::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+#credits .cr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+#credits h2 {
+  margin: 0;
+  font: 700 20px 'Barlow Condensed', Barlow, system-ui, sans-serif;
+  letter-spacing: 0.02em;
+}
+#credits .cr-x {
+  background: none;
+  border: 0;
+  color: #fff;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+}
+#credits .cr-body {
+  overflow: auto;
+  padding: 6px 20px 18px;
+}
+#credits h3 {
+  margin: 16px 0 6px;
+  font: 600 13px 'Barlow Condensed', Barlow, system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f6c400;
+}
+#credits p,
+#credits ul {
+  margin: 4px 0;
+}
+#credits ul {
+  padding-left: 18px;
+}
+#credits dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 14px;
+  margin: 0;
+}
+#credits dt {
+  color: rgba(255, 255, 255, 0.62);
+}
+#credits dd {
+  margin: 0;
+}
+#credits a {
+  color: #fff;
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.35);
+}
+#credits .cr-more {
+  margin-top: 10px;
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 6px;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+#credits .cr-notices {
+  max-height: 40vh;
+  overflow: auto;
+  padding: 10px;
+  background: #0a0b0c;
+  border-radius: 6px;
+  font: 11px/1.35 'JetBrains Mono', ui-monospace, monospace;
+  white-space: pre-wrap;
+}
+@media (max-width: 640px) {
+  #credits dl {
+    grid-template-columns: 1fr;
+  }
+}
+#credits .cr-x:focus:not(:focus-visible) {
+  outline: none;
+}

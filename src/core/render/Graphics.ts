@@ -65,7 +65,7 @@ import {
   type PrecomputedTextures,
 } from '@takram/three-atmosphere'
 import { CloudsEffect } from '@takram/three-clouds'
-import { DataTextureLoader, DEFAULT_STBN_URL, Geodetic, parseUint8Array, STBNLoader } from '@takram/three-geospatial'
+import { DataTextureLoader, Geodetic, parseUint8Array, STBNLoader } from '@takram/three-geospatial'
 import type { CloudPreset, Quality } from '../config.ts'
 import { GroundDetailEffect } from './GroundDetailEffect.ts'
 import { LandingLightEffect } from './LandingLightEffect.ts'
@@ -523,7 +523,8 @@ export class Graphics {
     c.shapeTexture = tex3d(`${BASE}clouds/shape.bin`, 128)
     c.shapeDetailTexture = tex3d(`${BASE}clouds/shape_detail.bin`, 32)
     c.turbulenceTexture = tex2d(`${BASE}clouds/turbulence.png`)
-    c.stbnTexture = new STBNLoader().load(DEFAULT_STBN_URL)
+    // (ruido azul propio, tools/stbn.mjs, en vez del que la biblioteca baja por defecto de su repositorio)
+    c.stbnTexture = new STBNLoader().load(`${BASE}clouds/stbn.bin`)
   }
 
   /** Configura nubes por preset. groundEllipsoid: altura elipsoidal del terreno local. */
