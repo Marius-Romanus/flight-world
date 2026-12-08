@@ -6,6 +6,7 @@
 import { Color } from 'three'
 import { drawTileCrop, isEsriImagery, loadEsriTile } from './esriImagery.ts'
 import { latToY, lonToX } from './mapTiles.ts'
+import { coarseOnly, coverageReady, isMosaic, mosaicBitmap } from './imagery/mosaic.ts'
 
 /** nivel de las teselas muestreadas (≈ 1,8 m/píxel en España, el del mosaico de las bandas) */
 const ZOOM = 16
@@ -70,7 +71,14 @@ export class OrthoSampler {
     try {
       const cv = new OffscreenCanvas(256, 256)
       const ctx = cv.getContext('2d', { willReadFrequently: true })!
-      if (this.esri) {
+      if (isMosaic(this.url)) {
+        // (versión de tienda: donde solo hay el fondo mundial, de 30 m, el color no se lee de la foto)
+        await coverageReady()
+        if (coarseOnly(x >> 2, y >> 2)) return null
+        const img = await mosaicBitmap(x, y, ZOOM, signal)
+        ctx.drawImage(img, 0, 0, 256, 256)
+        img.close()
+      } else if (this.esri) {
         // (Esri sin imagen a este nivel: el recorte del anterior, como el mosaico)
         const t = await loadEsriTile(this.url, x, y, ZOOM, signal)
         if (t instanceof ImageBitmap) {

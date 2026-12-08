@@ -4,6 +4,7 @@
 import { VectorTile } from '@mapbox/vector-tile'
 import { PbfReader } from 'pbf'
 import { drawTileCrop, isEsriImagery, loadEsriTile } from './esriImagery.ts'
+import { coarseOnly, coverageReady, isMosaic, mosaicBitmap } from './imagery/mosaic.ts'
 
 /** Nivel de las teselas de objetos: ~1,9 km de lado en España. */
 export const Z = 14
@@ -154,8 +155,24 @@ export async function loadOrthoMosaic(urlTemplate: string, x: number, y: number,
     const jobs: Promise<void>[] = []
     // Esri: donde no tiene imagen a z16 da un cartel gris; en su lugar, el recorte del nivel anterior
     const esri = isEsriImagery(urlTemplate)
+    // el mosaico de la versión de tienda (imagery/mosaic.ts): donde solo hay el fondo mundial (30 m por
+    // píxel) la foto no sirve para copas, tejados ni calzadas → null, como si no hubiera foto
+    const mosaic = isMosaic(urlTemplate)
+    if (mosaic && (await coverageReady(), coarseOnly(x, y))) return null
     for (let j = 0; j < k; j++) {
       for (let i = 0; i < k; i++) {
+        if (mosaic) {
+          jobs.push(
+            mosaicBitmap(x * k + i, y * k + j, Z + 2, signal)
+              .then((img) => {
+                ctx.drawImage(img, i * 256, j * 256, 256, 256)
+                img.close()
+                ok++
+              })
+              .catch(() => undefined),
+          )
+          continue
+        }
         if (esri) {
           jobs.push(
             loadEsriTile(urlTemplate, x * k + i, y * k + j, Z + 2, signal)

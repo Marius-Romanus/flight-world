@@ -51,6 +51,15 @@ import { backgroundWork } from './TileLayer.ts'
 import { WaterMask, type WaterSample } from './WaterMask.ts'
 import { flattenSea } from './seaLevel.ts'
 import { skipEsriPlaceholders } from './esriImagery.ts'
+import { attributionsNear, MOSAIC_URL, mosaicOverlay } from './imagery/mosaic.ts'
+import { STORE_BUILD } from '../store.ts'
+
+/** Atribución de la foto del mosaico en (lat, lon); con solo PNOA, el mismo texto que la versión libre. */
+function mosaicName(lat: number, lon: number): string {
+  const a = attributionsNear(lat, lon)
+  if (a.length === 1 && a[0].startsWith('PNOA ')) return `${t('attr.pnoa')} ${a[0].slice(5)}`
+  return `${t('attr.imagery')}: ${a.join(' · ')}`
+}
 import { fixIgnAvailability, hasIgnTerrain, QMHeightSource, TerrariumHeightSource, type HeightSource } from './HeightSource.ts'
 import type { Quality, Settings } from '../config.ts'
 import { t } from '../i18n.ts'
@@ -79,7 +88,8 @@ const IGN_QM = 'https://qm-mdt.idee.es/1.0.0/terrain/'
 const TERRARIUM = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'
 const PNOA =
   'https://www.ign.es/wmts/pnoa-ma?request=GetTile&service=WMTS&VERSION=1.0.0&Layer=OI.OrthoimageCoverage&Style=default&Format=image/jpeg&TileMatrixSet=GoogleMapsCompatible&TileMatrix={z}&TileRow={y}&TileCol={x}'
-const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+// (la versión de tienda se compila sin esta dirección, también con un ajuste guardado de antes)
+const ESRI = STORE_BUILD ? PNOA : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
 
 export interface GroundSample {
   y: number
@@ -171,6 +181,11 @@ export class World {
   lastError = ''
   private meshes = new Set<Mesh>()
   imageryName = ''
+  /**
+   * Versión de tienda con «automático»: la foto es el mosaico de imagery/ (ortofotos nacionales sobre
+   * un fondo mundial) y su atribución cambia con la zona; aquí, lo que va detrás (relieve, agua…).
+   */
+  private mosaicSuffix: string | null = null
   private lastUpdate = performance.now()
 
   private settings: Settings
@@ -218,10 +233,16 @@ export class World {
       // cobertura del PNOA: España (el rectángulo de isInSpain incluye Portugal y el sur de Francia)
       const spain = hasIgnTerrain(lat, lon)
       const src = this.settings.imagery === 'auto' ? (spain ? 'pnoa' : 'esri') : this.settings.imagery
-      const imageryUrl = src === 'pnoa' ? PNOA : ESRI
+      // versión de tienda (store.ts): nunca Esri; «automático» es lo mejor que haya en cada tesela
+      // (imagery/mosaic.ts: en España, el PNOA de siempre)
+      // (fuera de España el menú de la versión de tienda no ofrece elegir: siempre el mosaico)
+      const mosaic = STORE_BUILD && (this.settings.imagery === 'auto' || src === 'esri' || !spain)
+      const imageryUrl = mosaic ? MOSAIC_URL : src === 'pnoa' ? PNOA : ESRI
       // (donde Esri no tiene imagen a un nivel, la del nivel anterior en vez de su cartel gris)
       const makeOverlay = () => {
-        const o = skipEsriPlaceholders(new XYZTilesOverlay({ url: imageryUrl, levels: src === 'pnoa' ? 20 : 19 }))
+        const o = mosaic
+          ? mosaicOverlay(XYZTilesOverlay, spain ? 20 : 19)
+          : skipEsriPlaceholders(new XYZTilesOverlay({ url: imageryUrl, levels: src === 'pnoa' ? 20 : 19 }))
         // una foto que falló se vuelve a descargar al pedirla otra vez (cacheRetry.ts)
         retryFailedCacheItems(o.regionImageSource ?? o.imageSource)
         return o
@@ -229,14 +250,18 @@ export class World {
       const ign = usesIgnTerrain(this.settings, lat, lon)
       this.terrainKind = ign ? 'ign' : 'terrarium'
       const relief = `${t('attr.terrain')}: ${ign ? 'MDT05 © IGN (scne.es)' : 'Mapzen/AWS Terrain Tiles'}`
-      this.imageryName =
-        (src === 'pnoa'
-          ? `${t('attr.pnoa')} © Instituto Geográfico Nacional (scne.es) · ${relief}`
-          : `${t('attr.imagery')} © Esri, Maxar, Earthstar Geographics · ${relief}`) +
+      const rest =
         // (el agua —dónde hay mar, lagos y ríos— también sale de OpenStreetMap, haya edificios o no)
         ' · ' +
         t(this.settings.buildings ? 'attr.buildingsWater' : 'attr.water') +
         (this.settings.buildings && this.settings.catastro && spain ? ` ${t('attr.catastro')}` : '')
+      if (mosaic) {
+        this.mosaicSuffix = ` · ${relief}${rest}`
+        this.imageryName = mosaicName(lat, lon) + this.mosaicSuffix
+      } else this.imageryName =
+        (src === 'pnoa'
+          ? `${t('attr.pnoa')} © Instituto Geográfico Nacional (scne.es) · ${relief}`
+          : `${t('attr.imagery')} © Esri, Maxar, Earthstar Geographics · ${relief}`) + rest
       if (ign) {
         tiles = new TilesRenderer(IGN_QM)
         tiles.registerPlugin(new IgnAvailabilityPlugin())
@@ -540,6 +565,11 @@ export class World {
       for (const a of attrs) if (a.type === 'string') parts.push(a.value)
       text = `Google · ${parts.join(' · ')}`
     } else {
+      if (this.mosaicSuffix !== null) {
+        // las fuentes de la foto que hay alrededor de la cámara
+        const g = this.frame.worldToGeo(_wp.copy(this.camera.position))
+        this.imageryName = mosaicName(g.lat, g.lon) + this.mosaicSuffix
+      }
       text = this.imageryName
       if (this.power?.enabled && this.power.towerCount > 0) {
         text += ` · ${t('attr.power')}` + (this.power.usingOpenInfraMap ? ' (OpenInfraMap)' : '')

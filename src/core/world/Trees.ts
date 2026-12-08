@@ -36,6 +36,8 @@ import type { HeightSource } from './HeightSource.ts'
 import { classifyRings, fetchVectorTile, latToY, loadOrthoMosaic, lonToX, xToLon, yToLat, Z } from './mapTiles.ts'
 import { LANDMARK_PATCHES, landmarkNear, replacedByLandmark } from './Landmarks.ts'
 import { Slicer, TileLayer, type LayerTile } from './TileLayer.ts'
+import { coarseOnly, coverageReady, isMosaic } from './imagery/mosaic.ts'
+import { forestImage } from './imagery/forestImage.ts'
 
 /** Umbrales del detector de copas (sRGB 0..255). */
 export const TREE_DETECT = {
@@ -190,7 +192,7 @@ export class Trees extends TileLayer<TreeTile> {
     const west = xToLon(t.x, n)
     const east = xToLon(t.x + 1, n)
     let vtError: unknown = null
-    const [vt, ortho] = await Promise.all([
+    let [vt, ortho] = await Promise.all([
       fetchVectorTile(t.x, t.y, signal).catch((e) => {
         vtError = e
         return null
@@ -203,6 +205,11 @@ export class Trees extends TileLayer<TreeTile> {
     // saldrían llenos de árboles (bahía de Botafogo, Campo del Sur). Mejor ninguno hasta que llegue:
     // la tesela queda fallida y TileLayer la vuelve a pedir.
     if (!vt) throw vtError ?? new Error('sin la tesela vectorial')
+    // versión de tienda sin ortofoto fina aquí (solo el fondo mundial, 30 m): copas pintadas en las
+    // manchas de bosque del mapa (imagery/forestImage.ts)
+    if (!ortho && isMosaic(this.imageryUrl) && (await coverageReady(), coarseOnly(t.x, t.y))) {
+      ortho = forestImage(vt, t.x, t.y, 1024, (40075016.7 * Math.cos((t.frame.latDeg * Math.PI) / 180)) / n / 1024)
+    }
     if (!ortho) {
       t.state = 'empty'
       return
