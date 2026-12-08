@@ -60,6 +60,9 @@ export type PressId =
   | 'guide'
   | 'spray'
   | 'gear'
+  | 'flapUp'
+  | 'flapDown'
+  | 'ballast'
   | 'telemetry'
   | 'failure'
   | 'vrCenter'
@@ -150,6 +153,11 @@ export const CONTROLS: CtlDef[] = [
   k('airbrakeOut', 'hold', 'glider', ['KeyF', 'PageDown'], { family: 'glider' }),
   k('airbrakeIn', 'hold', 'glider', ['KeyR', 'PageUp'], { family: 'glider' }),
   k('release', 'hold', 'glider', ['KeyN'], { family: 'glider' }),
+  // veleros con flaps y lastre de agua: la palanca de flaps, posición a posición (adelante = negativo,
+  // para correr; atrás = positivo, para subir y aterrizar), y la llave de vaciado
+  k('flapUp', 'press', 'glider', ['KeyU'], { family: 'glider' }),
+  k('flapDown', 'press', 'glider', ['KeyJ'], { family: 'glider' }),
+  k('ballast', 'press', 'glider', ['KeyB'], { family: 'glider' }),
   // aparato
   k('lights', 'press', 'aircraft', ['KeyL']),
   k('gear', 'press', 'aircraft', ['KeyT']),

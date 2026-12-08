@@ -645,7 +645,7 @@ body:has(#menu:not(.hidden)) #help {
   color: #fff;
 }
 
-/* --- 1 · aparato: solo se desplazan las tarjetas; «Con pasajero» queda fijo abajo --- */
+/* --- 1 · aparato: solo se desplazan las tarjetas; el botón de las opciones queda fijo abajo --- */
 #menu[data-tab='aparato'] .m-content {
   height: 100%;
   overflow: hidden;
@@ -669,13 +669,144 @@ body:has(#menu:not(.hidden)) #help {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-content: start;
   gap: 14px;
+  margin-bottom: 14px;
 }
-#menu [data-pane='aparato'] > .m-row {
+
+/* opciones del aparato: un solo botón bajo las tarjetas, con el resumen de lo elegido, que despliega
+   el panel #acOpts hacia el centro (menuUi.ts). La lista de aparatos tiene así siempre el mismo sitio */
+#menu .ao-btn {
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
   margin-top: auto;
+  padding: 11px 16px 12px 16px;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 3px 0 0 var(--m-sign);
+  text-align: left;
 }
-#menu [data-pane='aparato'] > .m-row:not([hidden]) ~ .m-row {
-  margin-top: 0;
+#menu .ao-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+#menu .ao-btn[aria-expanded='true'] {
+  background: rgba(246, 196, 0, 0.12);
+  box-shadow: inset 0 0 0 2px var(--m-sign);
+}
+#menu .ao-txt {
+  flex: 1;
+  min-width: 0;
+}
+#menu .ao-txt b {
+  display: block;
+  font: 700 19px/1.1 var(--m-cond);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+#menu .ao-txt small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--m-muted);
+}
+/* flecha hacia el centro (hacia donde sale el panel); con el panel abierto, de vuelta */
+#menu .ao-chev {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  margin: 0 6px 0 0;
+  border-top: 2.5px solid currentColor;
+  border-right: 2.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.18s, margin 0.18s;
+}
+#menu .ao-btn[aria-expanded='true'] .ao-chev {
+  margin: 0 0 0 6px;
+  transform: rotate(225deg);
+}
+
+/* el panel: pegado a la columna de la izquierda, a la altura del botón, y crece hacia arriba */
+#menu .m-body {
+  position: relative;
+}
+#menu .ac-opts {
+  position: absolute;
+  z-index: 3;
+  left: calc(var(--m-left) + 10px);
+  bottom: 14px;
+  width: clamp(340px, calc(100% - var(--m-left) - var(--m-right) - var(--m-gap) - 10px), 480px);
+  max-height: calc(100% - 36px);
+  display: flex;
+  flex-direction: column;
+  background: rgba(8, 10, 12, 0.9);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: inset 3px 0 0 var(--m-sign), 0 18px 50px rgba(0, 0, 0, 0.45);
+  outline: none;
+  animation: ao-in 0.2s ease-out;
+}
+#menu .ac-opts[hidden],
+#menu:not([data-tab='aparato']) .ac-opts,
+#menu:not([data-screen='main']) .ac-opts {
+  display: none;
+}
+@keyframes ao-in {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+}
+/* (la ficha del aparato queda debajo del panel: su nombre ya va en la cabecera del panel) */
+#menu.ao-open .m-show {
+  visibility: hidden;
+}
+#menu .ao-head {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 16px 6px 22px;
+}
+#menu .ao-head h3 {
+  margin: 3px 0 0;
+  font: 700 28px/1 var(--m-cond);
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+#menu .ao-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--m-muted);
+}
+#menu .ao-close:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+#menu .ao-close svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+}
+#menu .ao-body {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 20px 14px 22px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+#menu .ao-body .fail-box:not(:empty) {
+  margin-top: 4px;
+  border-top: 1px solid var(--m-faint);
 }
 /* colores de catálogo del aparato: una muestra por color, con su acabado */
 #menu .m-livery {
@@ -1788,4 +1919,26 @@ body:has(#menu:not(.hidden)) #help {
 }
 #menu #skyFields .m-field + .m-field {
   margin-top: 14px;
+}
+
+/* sin escena en el centro (pantallas estrechas): el panel de opciones del aparato, centrado encima de todo */
+@media (max-width: 1120px) {
+  #menu .ac-opts {
+    position: fixed;
+    z-index: 45;
+    left: 50%;
+    top: 50%;
+    bottom: auto;
+    width: min(520px, calc(100vw - 32px));
+    max-height: calc(100vh - 48px);
+    transform: translate(-50%, -50%);
+    box-shadow: inset 3px 0 0 var(--m-sign), 0 0 0 100vmax rgba(0, 0, 0, 0.5), 0 18px 50px rgba(0, 0, 0, 0.6);
+    animation-name: ao-pop;
+  }
+  @keyframes ao-pop {
+    from {
+      opacity: 0;
+      transform: translate(-50%, -48%);
+    }
+  }
 }

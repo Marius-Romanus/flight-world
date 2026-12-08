@@ -43,6 +43,11 @@ export interface Environment {
    * (`SURFACE_GRIP` en sim/weather.ts: mojado ≈ 0,66, nieve ≈ 0,38). Si falta, seco.
    */
   grip?: number
+  /**
+   * Lluvia que cae sobre el aparato (mm/h de agua líquida; ni nieve ni dentro de la nube). Moja las
+   * alas de los aparatos a los que eso les cambia el vuelo (un planeador de perfil laminar). Si falta, seco.
+   */
+  rain?: number
   /** viento en la posición del aparato (mundo) */
   wind: Vector3
   /**
@@ -160,6 +165,12 @@ export interface FlightModel {
   readonly rotorArcs?: { green: [number, number]; red: number }
   /** aerofrenos: lo que están fuera (0 dentro … 1 del todo), en los aparatos que los tienen */
   airbrake?: number
+  /** flaps: grados del flap y de los alerones que bajan con él (+ abajo) y palanca (0 adelante … 1 atrás) */
+  flapDeg?: number
+  flaperonDeg?: number
+  flapLever?: number
+  /** lo que marca el anemómetro (m/s) cuando no es la indicada (errores de la toma de presión en derrape) */
+  asi?: number
 
   /** actitud y altura del CG con el aparato parado sobre su tren */
   restAttitude(): { pitch: number; height: number }

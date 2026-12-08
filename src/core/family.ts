@@ -20,6 +20,7 @@ import type { Camera, Matrix4, Scene, Texture } from 'three'
 import { aircraftById, registerAircraft, type AircraftSpec } from './aircraft/catalog.ts'
 import type { Settings } from './config.ts'
 import type { HudData } from './hud/Hud.ts'
+import type { SysButton } from './hud/SystemButtons.ts'
 import { registerLiveries, type Livery } from './aircraft/liveries.ts'
 import { keyed, LANGS, type Lang } from './i18n.ts'
 import type { AirframeBase } from './sim/airframe.ts'
@@ -34,6 +35,10 @@ export interface GameDeps {
   scene: Scene
   /** raíz de los archivos públicos (modelos…), con la barra final */
   base: string
+  /** salida nueva con lo elegido en el menú (lo que hace la tecla de reinicio) */
+  restart(): void
+  /** abre el menú */
+  openMenu(): void
 }
 
 /** Lo que una familia ve del fotograma. */
@@ -46,6 +51,8 @@ export interface GameFrame {
   flying: boolean
   /** en la cabina */
   cockpit: boolean
+  /** hay un ejercicio de la escuela en marcha (sus indicaciones y su nota van por delante) */
+  school: boolean
   /** salida de sonido del entorno (null hasta que el jugador pulsa «Volar») */
   audio: { ctx: AudioContext; node: AudioNode } | null
 }
@@ -63,10 +70,25 @@ export interface FamilyGame {
   /** lo que añade a los datos del panel de instrumentos */
   hud?(ac: FlightModel, hd: HudData): void
   /**
+   * Un mando propio de la familia (`PressId` de input/bindings.ts: flaps, lastre…) pulsado en vuelo.
+   * Devuelve el aviso que enseñar, si hay alguno.
+   */
+  press?(id: string, ac: FlightModel): string | undefined
+  /**
+   * Los sistemas propios del aparato que salen en la barra superior junto a «Luces» (flaps, lastre…),
+   * cada fotograma (src/core/hud/SystemButtons.ts).
+   */
+  buttons?(ac: FlightModel): SysButton[]
+  /**
    * Con qué pasos sale la guía de pilotaje (src/core/hud/Guide.ts): los textos `guide.<esto>.<clave>`
    * sustituyen a los generales. Si falta, los del aparato del catálogo.
    */
   guideId?(ac: FlightModel, s: Settings): string
+  /**
+   * Cifras del aparato para los pasos de la guía (velocidades que cambian de uno a otro): cada `{nombre}`
+   * de sus textos se sustituye por el valor que venga aquí.
+   */
+  guideVars?(ac: FlightModel, s: Settings): Record<string, string | number> | undefined
   /** el origen del mundo se ha movido */
   rebase?(m: Matrix4): void
   setEnvMap?(tex: Texture | null): void

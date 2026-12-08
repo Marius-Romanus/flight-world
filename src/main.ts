@@ -30,6 +30,8 @@ import type { Environment, FlightModel, GroundProvider, PilotAid } from './core/
 import { airframeOf, familiesTagline, familyOf, type Family, type FamilyGame, type FamilyId } from './core/family.ts'
 import { WindModel } from './core/sim/atmosphere.ts'
 import { WindField } from './core/world/WindField.ts'
+import { ThermalAid } from './core/fx/ThermalAid.ts'
+import { Birds } from './core/fx/Birds.ts'
 import { AirModel } from './core/sim/airMass.ts'
 import { WeatherSystem } from './core/fx/WeatherSystem.ts'
 import { AircraftView, SHADOW_ONLY_LAYER } from './core/aircraft/AircraftView.ts'
@@ -53,12 +55,13 @@ import { AirTraffic } from './core/airtraffic/AirTraffic.ts'
 import { CrashSystem, type AircraftState, type CrashWorld } from './core/crash/CrashSystem.ts'
 import { LocalWater } from './core/world/LocalWater.ts'
 import { CropSprayer } from './families/gyro/fx/SprayFx.ts'
-import { GearButton } from './core/hud/GearButton.ts'
+import { SystemButtons, type SysButton } from './core/hud/SystemButtons.ts'
 import type { RoomConditions } from './core/net/protocol.ts'
 import { WorldMap, type MapPick } from './core/menu/WorldMap.ts'
 import { buildLocationSelect, localizeLocationSelect, showDeparture, syncCurrentDeparture } from './core/menu/locationSelect.ts'
 import { menuBack, refreshMenuUi, setupMenuUi } from './core/menu/menuUi.ts'
 import { setupControlsMenu } from './core/menu/controlsMenu.ts'
+import { MenuOrbit } from './core/menu/menuOrbit.ts'
 import { setupFuelMenu } from './core/menu/fuelMenu.ts'
 import { applyPowerplantSettings, powerplantFrame, powerplantGuide, powerplantHud, requestFailure, toggleEngine } from './core/hud/engineUi.ts'
 import { setupWeatherMenu, syncAirControls } from './core/menu/weatherMenu.ts'
@@ -133,11 +136,12 @@ type State = 'loading' | 'flying' | 'crashed'
 
 /**
  * El aparato guardado en los ajustes, si se puede volar en esta edición del juego; si no (los ajustes
- * son de otra edición), el primero de su hangar. Deja los ajustes ya corregidos.
+ * son de otra edición), el de empezar de su hangar (`starter`) o, si no lo hay, el primero. Deja los
+ * ajustes ya corregidos.
  */
 function hangarAircraft(s: Settings): string {
   const list = hangar()
-  if (list.length && !list.some((a) => a.id === s.aircraft)) s.aircraft = list[0].id
+  if (list.length && !list.some((a) => a.id === s.aircraft)) s.aircraft = (list.find((a) => a.starter) ?? list[0]).id
   return s.aircraft
 }
 
@@ -210,15 +214,19 @@ class App {
   /** el botón «Relojes» ya refleja el estado del panel (updateHud) */
   private hudBtnSynced = false
   private worldKey = ''
-  private orbitT = 0
+  /** cámara del menú alrededor del aparato, que se mueve arrastrando con el ratón (src/core/menu/menuOrbit.ts) */
+  private menuOrbit = new MenuOrbit(document.querySelector<HTMLElement>('#menu .m-stage'))
   /** mapa del mundo del menú para elegir la salida (src/core/menu/WorldMap.ts) */
   private worldMap = new WorldMap()
   /** física de accidentes (despiece con Rapier, src/core/crash) */
   crashSys: CrashSystem
+  /** ascendencias dibujadas para los aparatos sin motor (src/core/fx/ThermalAid.ts) y aves (src/core/fx/Birds.ts) */
+  thermalAid: ThermalAid
+  birds: Birds
   /** fumigación del Gyro Tractor (src/families/gyro/fx/SprayFx.ts) */
   spray: CropSprayer
-  /** botón «Tren» de la barra superior, solo con tren que se recoge (src/core/hud/GearButton.ts) */
-  gearBtn = new GearButton()
+  /** botones de la barra superior para lo especial del aparato: tren, fumigar, flaps, lastre (src/core/hud/SystemButtons.ts) */
+  sysBtns = new SystemButtons((id) => this.input.trigger(id))
   /** escuela: ejercicios con nota y la nota de cada toma (src/core/school) */
   school: School
   /** grabación continua, repetición del vuelo y traza GPX/KML (src/core/replay) */
@@ -238,6 +246,8 @@ class App {
     this.gfx.scene.add(this.view.root)
     this.crashSys = new CrashSystem(this.gfx.scene, { sun: this.gfx.sunLight, sky: this.gfx.skyLight })
     this.spray = new CropSprayer(this.gfx.scene, { sun: this.gfx.sunLight, sky: this.gfx.skyLight })
+    this.thermalAid = new ThermalAid(this.gfx.scene, { sun: this.gfx.sunLight, sky: this.gfx.skyLight })
+    this.birds = new Birds(this.gfx.scene)
     this.wx = new WeatherSystem(this.gfx)
     this.input = new Input(this.settings, this.gfx.renderer.domElement)
     // interruptores y llave del panel, pulsables en la vista de cabina
@@ -376,7 +386,7 @@ class App {
    */
   private syncFamily(): void {
     const fam = familyOf(this.settings.aircraft)
-    if (!this.games.has(fam.id)) this.games.set(fam.id, fam.createGame?.({ scene: this.gfx.scene, base: import.meta.env.BASE_URL }) ?? null)
+    if (!this.games.has(fam.id)) this.games.set(fam.id, fam.createGame?.({ scene: this.gfx.scene, base: import.meta.env.BASE_URL, restart: () => this.world && this.spawn(), openMenu: () => this.openMenu() }) ?? null)
     const game = this.games.get(fam.id) ?? null
     if (game && this.envTex) game.setEnvMap?.(this.envTex)
     if (fam === this.family) {
@@ -616,6 +626,8 @@ class App {
     this.gfx.water.rebase(m)
     this.spray.rebase(m)
     this.crashSys.waterFx.rebase(m)
+    this.thermalAid.rebase(m)
+    this.birds.rebase(m)
     this.spawnXZ.applyMatrix4(m)
     this.gfx.camera.position.applyMatrix4(m)
     this.gfx.camera.quaternion.premultiply(q)
@@ -706,13 +718,10 @@ class App {
     } else if (this.menuOpen && this.state !== 'crashed') {
       // modo exhibición: órbita lenta alrededor del aparato (desde fuera: el piloto se ve aunque
       // se viniera de la cabina; al cerrar el menú, rig.update vuelve a poner lo de su modo)
+      // (arrastrando con el ratón en el centro del menú se mira desde donde se quiera: core/menu/menuOrbit.ts)
       this.view.setCockpitView(false)
-      this.orbitT += dt * 0.08
       const cam = this.gfx.camera
-      const r = 11
-      cam.position.set(ac.pos.x + Math.cos(this.orbitT) * r, ac.pos.y + 1.6, ac.pos.z + Math.sin(this.orbitT) * r)
-      cam.position.y = Math.max(cam.position.y, groundY + 0.8)
-      cam.lookAt(ac.pos.x, ac.pos.y + 0.6, ac.pos.z)
+      this.menuOrbit.update(dt, cam, ac.pos, groundY)
       if (cam.fov !== 50) {
         cam.fov = 50
         cam.updateProjectionMatrix()
@@ -736,6 +745,7 @@ class App {
       sunY: this.gfx.sunDirWorld.y,
       flying: this.state === 'flying' && !this.menuOpen && !frozen && !rp,
       cockpit: this.rig.mode === 'cockpit' && !this.menuOpen,
+      school: this.school.active !== null,
       audio: this.sound.bus('ambient'),
     })
     // agua: chapoteos, estela, rociones y soplado del rotor (src/core/fx/WaterFx.ts); el ruido del chapoteo
@@ -815,6 +825,39 @@ class App {
       voiceAudio: this.sound.bus('radio'),
       cockpit: this.rig.mode === 'cockpit' && !this.menuOpen,
     })
+    // ascendencias a la vista (solo aparatos sin motor, según el ajuste) y aves (src/core/fx)
+    if (w) {
+      perf.mark('birds')
+      const field = this.settings.terrainWind ? this.windField : null
+      this.thermalAid.update(rp || frozen ? 0 : dt, {
+        level: this.settings.thermalAid,
+        active: !ac.af.engine && this.state !== 'crashed' && !rp,
+        hud: this.hud.visible && !this.menuOpen && !this.vr.active,
+        flying: this.state === 'flying' && !this.menuOpen,
+        world: w,
+        field,
+        camera: this.gfx.camera,
+        pos: ac.pos,
+        vel: ac.vel,
+        tas: ac.tas,
+        wind: this.wv,
+        simMs: this.simDate.getTime(),
+      })
+      const strike = this.birds.update(rp || frozen ? 0 : dt, {
+        enabled: this.settings.birds,
+        world: w,
+        field,
+        camera: this.gfx.camera,
+        simMs: this.simDate.getTime(),
+        dayOfYear: this.settings.dayOfYear,
+        sunY: this.gfx.sunDirWorld.y,
+        precip: this.settings.precip,
+        cloudBaseAgl: this.settings.clouds === 'clear' ? null : this.wx.cloudBaseAgl,
+        wind: this.wv,
+        player: this.state === 'flying' && !this.menuOpen && !rp ? { pos: ac.pos, vel: ac.vel, radius: ac.af.rotor?.radius ?? (ac.af.span ? ac.af.span / 2 : 4) } : null,
+      })
+      if (strike) this.toast(strike, 4)
+    }
     // focos de aterrizaje sobre el terreno: el propio y los de los demás pilotos
     const lights = this.view.lights
     this.gfx.landingLight.setBeams([lights.beam, ...this.mp.landingBeams(), ...this.airTraffic.landingBeams()], BEAM.angle, BEAM.penumbra, lights.knee)
@@ -831,7 +874,9 @@ class App {
       groundSpeed: ac.groundSpeed,
       throttle: this.input.throttle,
       cierva: this.settings.aircraft === 'cierva',
-      aircraft: this.game?.guideId?.(ac, this.settings) ?? this.settings.aircraft,
+      // (los pasos propios del aparato van por delante de los de su manera de despegar)
+      aircraft: this.guideIds(ac),
+      vars: this.game?.guideVars?.(ac, this.settings),
       emergency: this.state === 'flying' ? powerplantGuide(ac) : null,
       // con flotadores, en el agua o yendo a ella (sin ruedas, o con el tren anfibio arriba)
       water: Boolean(ac.af.floats?.length) && (ac.onWater || ac.af.keelGear === true || (ac.af.amphib !== undefined && !ac.gearDown)),
@@ -1005,6 +1050,8 @@ class App {
     this.air.fill(this.env, msl)
     // pista mojada o con nieve: menos agarre de las ruedas (1 en seco)
     this.env.grip = this.wx.grip
+    // lluvia sobre el aparato: moja las alas (un planeador pierde fineza y le sube la pérdida)
+    this.env.rain = this.wx.rain
     this.prevPos.copy(ac.pos)
     this.snap.pos.copy(ac.pos)
     this.snap.quat.copy(ac.quat)
@@ -1187,6 +1234,12 @@ class App {
   // -------------------------------------------------------------------------
   // Acciones de teclado
   // -------------------------------------------------------------------------
+  /** De quién son los pasos de la guía: los del aparato y, detrás, los que diga su familia. */
+  private guideIds(ac: FlightModel): string | string[] {
+    const own = this.game?.guideId?.(ac, this.settings)
+    return own ? [this.settings.aircraft, own] : this.settings.aircraft
+  }
+
   private handleActions(): void {
     for (const a of this.input.consumeActions()) {
       // en la repetición, la cámara y Esc son suyos y los mandos de pilotar no hacen nada
@@ -1224,6 +1277,7 @@ class App {
           if (this.world) this.spawn()
           break
         case 'rotorBrake':
+          if (!this.ac.rotor) break
           this.rotorBrake = !this.rotorBrake
           this.toast(t(this.rotorBrake ? 'toast.rotorBrakeOn' : 'toast.rotorBrakeOff'))
           break
@@ -1264,6 +1318,15 @@ class App {
         case 'guide':
           if (!this.menuOpen) this.guide.toggle()
           break
+        case 'flapUp':
+        case 'flapDown':
+        case 'ballast': {
+          // mandos propios de la familia (flaps y lastre de agua de un velero)
+          if (this.menuOpen || this.state !== 'flying') break
+          const msg = this.game?.press?.(a, this.ac)
+          if (msg) this.toast(msg, 3)
+          break
+        }
         case 'spray':
           if (!this.menuOpen && this.state === 'flying' && this.ac instanceof Autogyro) this.toast(this.spray.toggle())
           break
@@ -1287,7 +1350,7 @@ class App {
           break
         case 'wheelMode':
           this.input.wheelThrottle = !this.input.wheelThrottle
-          this.toast(t(this.input.wheelThrottle ? 'toast.wheelThrottle' : 'toast.wheelZoom'))
+          this.toast(t(!this.input.wheelThrottle ? 'toast.wheelZoom' : this.input.leverIsAirbrake ? 'toast.wheelAirbrake' : 'toast.wheelThrottle'))
           break
         case 'zoomIn':
           this.rig.zoom(-1)
@@ -1319,12 +1382,32 @@ class App {
 
   /** Luces exteriores (botón de la barra superior o tecla L). */
   private toggleLights(): void {
+    if (this.ac.af.noLights) return this.toast(t('toast.lightsNone'))
     const l = this.view.lights
     l.on = !l.on
     const b = $('btn-lights')
     b.classList.toggle('on', l.on)
     b.setAttribute('aria-pressed', String(l.on))
     this.toast(t(l.on ? 'toast.lightsOn' : 'toast.lightsOff'))
+  }
+
+  /**
+   * Barra superior: «Luces» solo si el aparato las lleva, y detrás un botón por cada sistema especial
+   * que tenga (amarillo activo, gris apagado). En la repetición, el tren donde estaba el grabado.
+   */
+  private updateSysButtons(): void {
+    const af = this.ac.af
+    const list: SysButton[] = []
+    const gearKind = af.amphib ? 'amphib' : af.retractGear ? 'retract' : null
+    if (gearKind) {
+      const pos = this.replay.active ? this.replay.ac.gearPos : this.ac.gearPos
+      const state = pos >= 1 ? 'down' : pos <= 0 ? 'up' : 'moving'
+      list.push({ id: 'gear', label: t('gearBtn.label'), keys: ['gear'], on: state === 'down', moving: state === 'moving', title: `${t(`gearBtn.${gearKind}`)} · ${t(`gearBtn.${state}`)}` })
+    }
+    if (this.spray.available) list.push({ id: 'spray', label: t('spray.label'), keys: ['spray'], on: this.spray.on, value: `${Math.round(this.spray.litres)} l`, title: t('spray.title') })
+    const own = this.game?.buttons?.(this.ac)
+    if (own) list.push(...own)
+    this.sysBtns.update(af.noLights !== true, list)
   }
 
   private toast(msg: string, secs = 1.8): void {
@@ -1347,9 +1430,7 @@ class App {
       b.classList.toggle('on', hudOn)
       b.setAttribute('aria-pressed', String(hudOn))
     }
-    // botón «Tren» (tecla T): solo con tren que se recoge; en la repetición, donde estaba el grabado
-    const af = this.ac.af
-    this.gearBtn.update(af.amphib ? 'amphib' : af.retractGear ? 'retract' : null, this.replay.active ? this.replay.ac.gearPos : this.ac.gearPos)
+    this.updateSysButtons()
     // repetición: instrumentos y cabina con lo grabado
     if (this.replay.active) return this.replay.updateHud(dt)
     const ac = this.ac
@@ -1374,7 +1455,7 @@ class App {
       ;($('hud') as HTMLCanvasElement).style.opacity = '1'
       const pph = powerplantHud(ac)
       hd = {
-          iasKmh: ac.ias * 3.6,
+          iasKmh: (ac.asi ?? ac.ias) * 3.6,
           altFt,
           vsFpm: ac.vs * this.air.vsiFactor(msl) * 196.85,
           rotorRpm: ac.rotor ? ac.rotor.rpm : 0,
@@ -1407,6 +1488,7 @@ class App {
           pedals: this.ctl.yaw,
           mouseStick: this.input.mouseStick,
           wheelThrottle: this.input.wheelIsThrottle,
+          wheelAirbrake: this.input.leverIsAirbrake,
           beta: ac.tas > 5 ? ac.beta : 0,
           cockpit: this.rig.mode === 'cockpit',
           hint: this.pilotHint(),
@@ -1616,6 +1698,7 @@ class App {
     bindCheck('buildings')
     bindCheck('trees')
     bindCheck('traffic')
+    bindCheck('birds')
     bindCheck('airTraffic')
     bindVal('airTrafficDensity')
     bindCheck('airTrafficVoice')
@@ -1639,8 +1722,6 @@ class App {
     $('btn-lights').addEventListener('click', () => this.toggleLights())
     $('btn-hud').addEventListener('mousedown', (e) => e.preventDefault())
     $('btn-hud').addEventListener('click', () => this.input.trigger('hud'))
-    this.spray.button.addEventListener('click', () => this.input.trigger('spray'))
-    this.gearBtn.button.addEventListener('click', () => this.input.trigger('gear'))
     $('crash-retry').addEventListener('click', () => {
       this.spawn()
       this.closeMenu()
@@ -1769,6 +1850,7 @@ class App {
     set('buildings', s.buildings)
     set('trees', s.trees)
     set('traffic', s.traffic)
+    set('birds', s.birds)
     set('airTraffic', s.airTraffic)
     set('airTrafficDensity', s.airTrafficDensity)
     set('airTrafficVoice', s.airTrafficVoice)
@@ -2002,7 +2084,7 @@ class App {
     // bruma, niebla y precipitación del día (y la base de las nubes que sale del punto de rocío)
     this.wx.apply(s, loc.lat, loc.lon, this.simDate, this.air)
     // viento del terreno y térmicas: la convección llega hasta la base de las nubes que se dibujan
-    this.windField.setConditions({ enabled: s.terrainWind, fromDeg: s.windFrom, speed: s.windSpeed * KT, clouds: s.clouds, dayOfYear: s.dayOfYear, cloudBaseAgl: this.wx.cloudBaseAgl })
+    this.windField.setConditions({ enabled: s.terrainWind, fromDeg: s.windFrom, speed: s.windSpeed * KT, clouds: s.clouds, dayOfYear: s.dayOfYear, cloudBaseAgl: this.wx.cloudBaseAgl, precip: s.precip })
     if (initial) {
       this.lastStart = s.start
       this.lastPassenger = s.passenger

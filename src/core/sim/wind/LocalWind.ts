@@ -243,6 +243,7 @@ export class LocalWind {
       out.thPeak = has ? _th.peak : 0
     } else {
       _th.w = 0
+      _th.calm = 0
       _th.dist = -1
       out.thE = out.thN = out.thRadius = out.thPeak = 0
     }
@@ -254,7 +255,8 @@ export class LocalWind {
     out.sigW = Math.sqrt(sw2)
     out.lenH = lenH
     out.lenW = lenW
-    out.sigSlow = _turb.sigSlow
+    // (dentro de una térmica no hay racha lenta: ThermalSample.calm)
+    out.sigSlow = _turb.sigSlow * (1 - (_th.calm ?? 0))
     out.lenSlow = _turb.lenSlow
     return out
   }

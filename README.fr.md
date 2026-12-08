@@ -13,7 +13,7 @@ en 3D, la météo, le trafic, le multijoueur et les graphismes ; chacun ajoute s
 particularités, et tous se voient entre eux sur les aérodromes et en multijoueur.
 
 <p align="center">
-  <a href="https://github.com/Marius-Romanus/autogiro"><img src="docs/img/juego-autogiro-fr.png" width="49%" alt="Autogiro : 21 autogires, Windows et Linux, gratuit. Aller sur sa page pour le télécharger" /></a>
+  <a href="https://github.com/Marius-Romanus/autogiro"><img src="docs/img/juego-autogiro-fr.png" width="49%" alt="Autogiro : 21 autogires, Windows, Mac et Linux, gratuit. Aller sur sa page pour le télécharger" /></a>
   <a href="src/families/glider"><img src="docs/img/juego-planeador-fr.png" width="49%" alt="Planeador (planeurs) : ASK 21, treuil et remorquage, thermiques. En développement" /></a>
 </p>
 

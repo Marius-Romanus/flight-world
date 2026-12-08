@@ -49,6 +49,9 @@ export interface LocalAir {
   lenSlow: number
 }
 
+/** segundo paso bajo de la racha lenta, en fracción de su tiempo propio */
+const SLOW_SMOOTH = 0.15
+
 /** valor del deslizador de turbulencia que deja la del modelo del terreno tal cual (×1) */
 export const TURBULENCE_UNIT = 0.25
 
@@ -63,6 +66,8 @@ export class WindModel {
   private tz = new Markov()
   private sx = new Markov()
   private sz = new Markov()
+  private slowX = 0
+  private slowZ = 0
   readonly gust = new Vector3()
   /**
    * Viento del terreno en el punto del aparato; null (pruebas sin escenario, opción apagada) = el
@@ -80,10 +85,16 @@ export class WindModel {
       const v = Math.max(tas, 5)
       const tauH = loc.lenH / v
       this.gust.set(this.tx.step(dt, tauH, loc.sigH * k), this.ty.step(dt, loc.lenW / v, loc.sigW * k), this.tz.step(dt, tauH, loc.sigH * k))
-      // cambios lentos del viento de las tardes con térmicas
+      // cambios lentos del viento de las tardes con térmicas: los remolinos del tamaño de la capa. Sin
+      // grano fino (ese es sigH): un segundo paso bajo, que no cambia su desviación. Y con la amplitud
+      // del sitio donde se está, no la de donde se estaba: dentro de una térmica se anulan (LocalWind)
       const tauS = loc.lenSlow / v
-      this.gust.x += this.sx.step(dt, tauS, loc.sigSlow * k)
-      this.gust.z += this.sz.step(dt, tauS, loc.sigSlow * k)
+      const a2 = Math.min(1, dt / (SLOW_SMOOTH * tauS))
+      this.slowX += (this.sx.step(dt, tauS, 1) - this.slowX) * a2
+      this.slowZ += (this.sz.step(dt, tauS, 1) - this.slowZ) * a2
+      const ks = loc.sigSlow * k * Math.sqrt(1 + SLOW_SMOOTH)
+      this.gust.x += this.slowX * ks
+      this.gust.z += this.slowZ * ks
       return out.copy(loc.mean).add(this.gust)
     }
     const z0 = 0.05

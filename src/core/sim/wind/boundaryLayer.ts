@@ -61,6 +61,53 @@ export function sinSolarElevation(latDeg: number, lonDeg: number, dayOfYear: num
   return Math.sin(phi) * Math.sin(decl) + Math.cos(phi) * Math.cos(decl) * Math.cos(ha)
 }
 
+/** Hacia dónde está el sol: vector unitario (este, norte, arriba). */
+export interface SunDir {
+  e: number
+  n: number
+  up: number
+}
+
+/** Dirección del sol en (lat°, lon°), día del año y hora UTC (decimal); `up` es el seno de su elevación. */
+export function sunDirection(latDeg: number, lonDeg: number, dayOfYear: number, utcHours: number, out: SunDir): SunDir {
+  const { decl, eq } = sunOfDay(dayOfYear)
+  const solar = utcHours * 60 + eq + 4 * lonDeg
+  const ha = (solar / 4 - 180) * DEG
+  const phi = latDeg * DEG
+  out.e = -Math.cos(decl) * Math.sin(ha)
+  out.n = Math.cos(phi) * Math.sin(decl) - Math.sin(phi) * Math.cos(decl) * Math.cos(ha)
+  out.up = Math.sin(phi) * Math.sin(decl) + Math.cos(phi) * Math.cos(decl) * Math.cos(ha)
+  return out
+}
+
+/** calor sensible (W/m²) a partir del cual una térmica ya no sube más (regla de Olofsson, ver slopeHeat) */
+const HEAT_CAP = 200
+
+/**
+ * Cuánto alimenta las térmicas una ladera respecto al llano (1 = igual; entre 0,3 y 2), con el sol en
+ * `sun` y la pendiente del terreno (gE, gN: metros de subida por metro hacia el este y hacia el norte).
+ * La radiación directa va con el coseno del ángulo de incidencia sobre la ladera (Duffie y Beckman,
+ * «Solar Engineering of Thermal Processes», ec. 1.6.2) y la difusa no depende de la orientación (un
+ * cuarto del total con cielo despejado, Erbs et al. 1982; casi toda con cielo cubierto: estimación);
+ * de ahí, el calor sensible con la misma cuenta que el llano (Holtslag y van Ulden). El ascenso va con
+ * ese calor hasta 200 W/m² y no crece más (regla de Olofsson y Olsson que usan Hindman et al. 2007,
+ * Technical Soaring 31(3)): a mediodía de verano la ladera al sol apenas gana y la de umbría pierde
+ * poco; con el sol bajo, la ladera que lo mira es la que funciona. Sin sombras de otros montes.
+ */
+export function slopeHeat(sun: SunDir, gE: number, gN: number, cloud: number, tK: number): number {
+  if (sun.up <= 0.03 || (gE === 0 && gN === 0)) return 1
+  const flat = sensibleHeat(sun.up, cloud, tK, SURFACES.field)
+  if (flat <= 0) return 1
+  const N = Math.min(1, Math.max(0, cloud))
+  const kd = 0.25 + 0.75 * N * N
+  const cosI = Math.max(0, (sun.up - gE * sun.e - gN * sun.n) / Math.sqrt(1 + gE * gE + gN * gN))
+  const k = kd + ((1 - kd) * cosI) / sun.up
+  // la misma radiación de onda corta que el llano, por k: (990·sen − 30)·k
+  const sinEff = (k * (990 * sun.up - 30) + 30) / 990
+  const h = sensibleHeat(sinEff, cloud, tK, SURFACES.field)
+  return Math.min(2, Math.max(0.3, Math.min(HEAT_CAP, h) / Math.min(HEAT_CAP, flat)))
+}
+
 /** Radiación neta Q* (W/m²) de Holtslag y van Ulden (1983). `cloud` 0..1, `tK` temperatura del aire (K). */
 export function netRadiation(sinElev: number, cloud: number, tK: number, albedo: number): number {
   const N = Math.min(1, Math.max(0, cloud))
@@ -139,6 +186,12 @@ export interface BoundaryLayer {
   /** capa convectiva: su altura zi (m) y w* (m/s); 0 si no hay convección */
   zi: number
   wstar: number
+  /**
+   * Hasta dónde subirían las térmicas del día sin nubes que las paren (m): zi en una capa seca; con
+   * cúmulos (zi = su base), la altura que da el calor del día, sin pasar de 1,4·zi. Las térmicas que
+   * alimentan una nube llegan a su base todavía subiendo (thermals.ts).
+   */
+  ztop: number
   /** viento por encima de la capa límite (m/s) y giro total entre 10 m y lo alto (rad) */
   top: number
   turn: number
@@ -189,6 +242,7 @@ export function solveBoundaryLayer(i: BLInput): BoundaryLayer {
   const hMech = Math.min(2500, Math.max(60, (0.2 * un) / f))
   let h: number
   let zi = 0
+  let ztop = 0
   let wstar = 0
   let kind: BoundaryLayer['kind'] = 'neutral'
   if (invL > 1e-4) {
@@ -199,6 +253,7 @@ export function solveBoundaryLayer(i: BLInput): BoundaryLayer {
     // da para acercarse a ella: una mañana de invierno con cúmulos dibujados no tiene térmicas de verano)
     const enc = Math.sqrt(100 * 100 + (2 * 1.4 * i.heat) / GAMMA_THETA)
     zi = i.cloudBaseAgl !== null ? Math.min(i.cloudBaseAgl, 1.5 * enc) : Math.min(enc, 3500)
+    ztop = i.cloudBaseAgl !== null ? Math.min(1.4 * zi, Math.max(zi, 1.5 * enc)) : zi
     wstar = Math.cbrt((G0 / tK) * (H / RHO_CP) * zi)
     h = Math.max(zi, hMech * 0.5)
     if (-zi * invL > 1.5) kind = 'convective'
@@ -240,6 +295,7 @@ export function solveBoundaryLayer(i: BLInput): BoundaryLayer {
     heatFlux: H,
     h,
     zi,
+    ztop,
     wstar,
     top,
     turn,

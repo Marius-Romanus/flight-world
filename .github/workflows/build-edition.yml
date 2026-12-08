@@ -1,6 +1,6 @@
 # Compila una versión de un juego (una edición de src/editions.ts) y la publica: el instalador de
-# Windows, los paquetes de Linux (AppImage, .deb y .rpm) y el latest.json que usan las apps
-# instaladas para actualizarse solas.
+# Windows, la app de Mac (.dmg, una sola para Apple Silicon e Intel), los paquetes de Linux
+# (AppImage, .deb y .rpm) y el latest.json que usan las apps instaladas para actualizarse solas.
 #
 # El código de todos los juegos vive aquí (flight-world), pero cada juego tiene su repositorio con
 # su página y sus versiones (Marius-Romanus/autogiro…). Este flujo no se lanza solo: lo llama el
@@ -12,9 +12,14 @@
 # El secreto TAURI_SIGNING_PRIVATE_KEY (clave privada de ~/.tauri/autogiro-updater.key) lo pone
 # el repositorio del juego.
 #
-# Windows y Linux se compilan a la vez; la release se publica cuando acaban los dos. Si falla
-# solo Linux, se publica igualmente con lo de Windows (las copias de Linux no se actualizan
+# Windows, Mac y Linux se compilan a la vez; la release se publica cuando acaban los tres. Si falla
+# Mac o Linux, se publica igualmente con lo demás (las copias de ese sistema no se actualizan
 # hasta la versión siguiente); si falla Windows, no se publica nada.
+#
+# La app de Mac no está firmada por Apple (eso pide la cuenta de desarrollador de 99 $ al año):
+# lleva una firma «ad hoc» (src-tauri/tauri.macos.conf.json), que es lo mínimo para que arranque en
+# los Mac con Apple Silicon, y la primera vez el jugador la abre con «Abrir igualmente» (README).
+# Las máquinas macOS de GitHub Actions son gratis porque los repositorios son públicos.
 #
 # Si este repositorio dejara de ser público, los `actions/checkout` de abajo necesitarían una
 # llave de acceso (hoy no hace falta ninguna).
@@ -133,9 +138,52 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  macos:
+    name: App de Mac
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: Marius-Romanus/flight-world
+          ref: ${{ inputs.ref }}
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      # las dos arquitecturas: Tauri las junta en un solo programa (universal-apple-darwin)
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - name: Compilar el juego y la app
+        env:
+          VITE_EDITION: ${{ inputs.edition }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: npx tauri build --ci --target universal-apple-darwin --config src-tauri/tauri.release.conf.json
+
+      # el .dmg para descargar; el .app.tar.gz y su .sig, para las actualizaciones automáticas
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: |
+            src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz*
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
     name: Publicar la release
-    needs: [windows, linux]
+    needs: [windows, macos, linux]
     if: ${{ !cancelled() && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20

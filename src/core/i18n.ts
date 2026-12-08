@@ -422,6 +422,8 @@ const es: Dict = {
   'toast.mouseStickOff': 'Ratón como palanca: NO',
   'toast.wheelThrottle': 'Rueda del ratón: GAS',
   'toast.wheelZoom': 'Rueda del ratón: ZOOM',
+  'toast.wheelAirbrake': 'Rueda del ratón: AEROFRENOS',
+  'toast.lightsNone': 'Este aparato no lleva luces',
   'toast.roomLocation': 'La sala vuela en {name}',
 
   // indicaciones de pilotaje
@@ -446,6 +448,9 @@ const es: Dict = {
   'hud.cable': 'CABLE',
   'hud.cablePull': 'CABLE TIRA',
   'hud.brakesOut': 'AEROFRENOS',
+  'hud.flap': 'FLAPS {name} · {deg}°',
+  'hud.water': 'AGUA {l} l',
+  'hud.waterDump': 'SOLTANDO AGUA · {l} l',
   'hud.throttle': 'GAS',
   'hud.trim': 'TRIM',
   'hud.wind': 'VIENTO',
@@ -458,6 +463,7 @@ const es: Dict = {
   'hud.gearMoving': 'TREN EN MOVIMIENTO',
   'hud.mouseStick': 'RATÓN = PALANCA',
   'hud.wheelThrottle': 'RUEDA = GAS',
+  'hud.wheelAirbrake': 'RUEDA = AEROFRENOS',
   'hud.camera': 'Cámara: {name}',
 
   // cabina 3D
@@ -928,6 +934,7 @@ const en: Dict = {
   'menu.passengerT': 'With passenger',
   'menu.floatsT': 'With floats',
   'menu.liveryT': 'Colour',
+  'menu.acOptsT': 'Aircraft options',
   'menu.floatsD': "Maker's floats: {kg} kg more",
   'menu.floatsAmphib': "Maker's amphibious floats ({kg} kg more): wheels go up and down with the {key:gear} key",
   'menu.floatsBuiltIn': 'Standard fit: twin Edo floats, no wheels. Departs from the water',
@@ -1271,6 +1278,8 @@ const en: Dict = {
   'toast.mouseStickOff': 'Mouse as stick: OFF',
   'toast.wheelThrottle': 'Mouse wheel: THROTTLE',
   'toast.wheelZoom': 'Mouse wheel: ZOOM',
+  'toast.wheelAirbrake': 'Mouse wheel: AIRBRAKES',
+  'toast.lightsNone': 'This aircraft has no lights',
   'toast.roomLocation': 'The room is flying at {name}',
 
   'hint.flare': 'FLARE: hold S (stick back)',
@@ -1291,6 +1300,9 @@ const en: Dict = {
   'hud.cable': 'CABLE',
   'hud.cablePull': 'CABLE PULLS',
   'hud.brakesOut': 'AIRBRAKES',
+  'hud.flap': 'FLAPS {name} · {deg}°',
+  'hud.water': 'WATER {l} l',
+  'hud.waterDump': 'DUMPING WATER · {l} l',
   'hud.engine': 'ENGINE',
   'hud.throttle': 'THR',
   'hud.trim': 'TRIM',
@@ -1304,6 +1316,7 @@ const en: Dict = {
   'hud.gearMoving': 'GEAR IN TRANSIT',
   'hud.mouseStick': 'MOUSE = STICK',
   'hud.wheelThrottle': 'WHEEL = THROTTLE',
+  'hud.wheelAirbrake': 'WHEEL = AIRBRAKES',
   'hud.camera': 'Camera: {name}',
 
   'ck.prerot': 'PREROT',

@@ -25,6 +25,7 @@ import { keepAlpha, LIGHT_LAYER, OVERLAY_LAYER } from '../render/Graphics.ts'
 import { Cockpit } from './Cockpit.ts'
 import { AircraftLights } from './AircraftLights.ts'
 import { PilotRig } from './PilotRig.ts'
+import { Crew } from './crew/Crew.ts'
 import { BladeDisc } from './BladeDisc.ts'
 import { applyAircraftWear } from './AircraftWear.ts'
 import { paintLivery, type Livery } from './liveries.ts'
@@ -52,6 +53,12 @@ export interface AircraftPose {
   readonly cgOff?: Vector3
   /** tren de unos flotadores anfibios: 1 abajo, 0 recogido (si falta, abajo) */
   readonly gearPos?: number
+  /** flaps: grados del flap y de los alerones que bajan con él (+ abajo) y palanca (0 adelante … 1 atrás) */
+  readonly flapDeg?: number
+  readonly flaperonDeg?: number
+  readonly flapLever?: number
+  /** cable o cuerda de lanzamiento enganchados (planeadores): cada vez que cambia, el piloto tira del pomo de suelta */
+  readonly cableOn?: boolean
 }
 /** Mandos que mueve la vista (`Controls` del propio aparato; los remotos mandan solo parte). */
 export interface ViewControls {
@@ -74,8 +81,9 @@ export interface ViewControls {
  * el nodo gira `angle` grados sobre `axis` y/o se desplaza `move` metros cuando su fuente vale 1.
  * Ejes en coordenadas de Blender (+X morro, +Y izquierda, +Z arriba). Fuentes: thr (gas 0..1), brake
  * (freno de ruedas 0..1), pre (prerrotador 0..1), rbrake (freno del rotor 0..1), airbrake (aerofrenos
- * 0..1), trim, pitch, roll y yaw (−1..1). `parent`: nodo del que cuelga (una maneta montada en la
- * palanca o en el gas).
+ * 0..1), trim, pitch, roll y yaw (−1..1), flap y flaperon (grados del flap y de los alerones que bajan
+ * con él, + abajo: con `angle` 1 el nodo gira esos grados), flapLever (palanca de flaps, 0 adelante …
+ * 1 atrás) y release (pomo de suelta del cable, 1 mientras se tira de él). `parent`: nodo del que cuelga (una maneta montada en la palanca o en el gas).
  */
 interface AnimSpec {
   src: string
@@ -158,9 +166,14 @@ export class AircraftView {
 
   /** el aparato que se pilota: sus palas en giro dan sombra (BladeShadow.ts) */
   private readonly player: boolean
+  /** piloto y pasajero realistas, con las manos y los pies en los mandos (crew/Crew.ts) */
+  readonly crew: Crew
+  /** aparato sin motor ni rotor: su tripulación va vestida de vuelo a vela */
+  private glider = false
 
   constructor(player = false) {
     this.player = player
+    this.crew = new Crew(player)
     this.root.add(this.model)
     this.model.position.copy(CG).negate()
     this.makeBlurDiscs()
@@ -233,6 +246,7 @@ export class AircraftView {
     this.feathering = af?.featheringRotor === true
     this.featherHub.copy(af?.hub ?? DEFAULT_HUB)
     this.noLights = af?.noLights === true
+    this.glider = !!af && !af.rotor && !af.engine
     if (vis.key !== this.vis.key) {
       this.vis = vis
       this.disposeBlurDiscs()
@@ -256,6 +270,7 @@ export class AircraftView {
 
   /** Quita el modelo cargado (cambio de aparato desde el menú). */
   private unload(): void {
+    this.crew.detach()
     this.cockpit.detach()
     this.lights.detach()
     this.glassMeshes.length = 0
@@ -358,8 +373,13 @@ export class AircraftView {
     }
     for (const g of this.retractSpec?.parts ?? []) {
       const o = scene.getObjectByName(g.node)
-      if (o)
-        this.retractParts.push({ o, rest: o.quaternion.clone(), axis: new Vector3(...g.axis).normalize(), angle: g.angle * DEG, late: g.late === true })
+      if (!o) continue
+      this.retractParts.push({ o, rest: o.quaternion.clone(), axis: new Vector3(...g.axis).normalize(), angle: g.angle * DEG, late: g.late === true })
+      // (la rueda que va colgada de una pata que se recoge también rueda con el suelo)
+      for (const c of o.children) {
+        const r = c.userData?.wheel_r
+        if (typeof r === 'number' && r > 0) this.spinWheels.push({ o: c, rest: c.quaternion.clone(), r, angle: 0 })
+      }
     }
 
     scene.traverse((o) => {
@@ -408,7 +428,15 @@ export class AircraftView {
     this.lights.attach(scene, scene, this.noLights)
     // la maneta de freno va montada en la palanca de gas
     if (this.parts.throttle && this.parts.throttle_brake && !this.animated.has('throttle_brake')) this.parts.throttle.attach(this.parts.throttle_brake)
-    // brazos y piernas que siguen a palanca, gas y pedales
+    // la tripulación de verdad (se sienta donde el maniquí del modelo, que queda de reserva y para lejos)
+    this.crew.attach(
+      scene,
+      this.modelKey,
+      this.animNodes.map((n) => ({ o: n.o, src: n.parts.map((x) => x.src) })),
+      this.glassMeshes,
+      this.glider,
+    )
+    // brazos y piernas del maniquí, que siguen a palanca, gas y pedales
     this.rig = PilotRig.create(scene)
 
     // Rotor: pivote (inclinación del disco) + grupo de giro
@@ -442,7 +470,10 @@ export class AircraftView {
   private propSpin: Object3D | null = null
   private rig: PilotRig | null = null
   /** mandos suavizados (el teclado y los frenos van a saltos) */
-  private anim = { thr: 0, brake: 0, yaw: 0, pre: 0, rbrake: 0 }
+  private anim = { thr: 0, brake: 0, yaw: 0, pre: 0, rbrake: 0, release: 0 }
+  /** pomo de suelta: estado anterior del cable y segundos que le quedan tirado */
+  private cablePrev: boolean | undefined = undefined
+  private releaseT = 0
   /** mandos que anima el propio modelo (`extras.anim`) y sus nombres: la animación fija de siempre no los toca */
   private animNodes: AnimNode[] = []
   private animated = new Set<string>()
@@ -468,10 +499,12 @@ export class AircraftView {
     if (this.parts.pilot_front) this.parts.pilot_front.visible = !cockpit
     // desde dentro, el vidrio casi no se ve (lo justo para notar su tinte)
     for (const g of this.glassMaterials) g.opacity = (g.userData.baseOpacity ?? 0.2) * (cockpit ? 0.3 : 1)
+    this.crew.setCockpitView(cockpit)
   }
 
   setPassenger(p: boolean): void {
     if (this.parts.pilot_rear) this.parts.pilot_rear.visible = p
+    this.crew.setPassenger(p)
   }
 
   update(ac: AircraftPose, dt: number, ctl: ViewControls): void {
@@ -580,6 +613,13 @@ export class AircraftView {
     a.yaw += (Math.min(1, Math.max(-1, ctl.yaw ?? ac.noseSteer / NOSE_STEER_MAX)) - a.yaw) * k
     a.pre += ((ctl.prerotator ? 1 : 0) - a.pre) * Math.min(1, dt * 8)
     a.rbrake += ((ctl.rotorBrake ? 1 : 0) - a.rbrake) * Math.min(1, dt * 8)
+    // suelta: el pomo se tira un momento tanto para enganchar el cable como para soltarlo
+    if (ac.cableOn !== this.cablePrev) {
+      if (this.cablePrev !== undefined && ac.cableOn !== undefined) this.releaseT = 0.5
+      this.cablePrev = ac.cableOn
+    }
+    this.releaseT = Math.max(0, this.releaseT - dt)
+    a.release += ((this.releaseT > 0 ? 1 : 0) - a.release) * Math.min(1, dt * 12)
     const has = this.animated
     // mandos propios del modelo
     for (const n of this.animNodes) {
@@ -615,6 +655,18 @@ export class AircraftView {
           case 'airbrake':
             x = Math.min(1, Math.max(0, ctl.airbrake ?? 0))
             break
+          case 'flap':
+            x = ac.flapDeg ?? 0
+            break
+          case 'flaperon':
+            x = ac.flaperonDeg ?? 0
+            break
+          case 'flapLever':
+            x = ac.flapLever ?? 0
+            break
+          case 'release':
+            x = a.release
+            break
         }
         if (part.axis) n.o.quaternion.multiply(_q.setFromAxisAngle(part.axis, part.angle * x))
         if (part.move) n.o.position.addScaledVector(part.move, x)
@@ -640,7 +692,8 @@ export class AircraftView {
     if (p.elevator && !has.has('elevator')) p.elevator.quaternion.setFromAxisAngle(Z, -ctl.pitch * (ctl.pitch > 0 ? 28 : 16) * DEG)
     if (p.aileron_R && !has.has('aileron_R')) p.aileron_R.quaternion.setFromAxisAngle(Z, -ctl.roll * 18 * DEG)
     if (p.aileron_L && !has.has('aileron_L')) p.aileron_L.quaternion.setFromAxisAngle(Z, ctl.roll * 18 * DEG)
-    if (this.rig && p.pilot_front?.visible) this.rig.update()
+    const crewOn = this.crew.update(dt, { lights: this.lights.on, engine: ac.engineRpm > 50, rotorBrake: ctl.rotorBrake === true })
+    if (!crewOn && this.rig && p.pilot_front?.visible) this.rig.update()
     // interruptores de luces del panel
     this.cockpit.lightsOn = this.lights.on
   }

@@ -165,6 +165,11 @@ export interface StateMsg {
   wb?: number
   /** aerofrenos 0..1 (solo los aparatos que los llevan) */
   ab?: number
+  /** flaps: grados del flap y de los alerones que bajan con él, + abajo (solo los veleros que los llevan) */
+  fl?: number
+  fa?: number
+  /** tren que se recoge: 1 abajo … 0 arriba (solo si no está abajo del todo) */
+  gp?: number
 }
 
 export type ClientMsg =

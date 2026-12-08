@@ -2,6 +2,8 @@
 //
 //   node tools/panel-lab/shot.mjs <salida.png> "id=mt03&view=eye" [más pares salida consulta…]
 //   opciones (delante): --port 5637 (servidor de Vite del laboratorio)  --size 1600x900
+//     --eval archivo.js   evalúa esa expresión en cada página ya lista (window.__lab.aircraft es la vista
+//                         del aparato) y escribe lo que devuelva: para medir en vez de mirar
 //
 // Lanza Chrome con su propio perfil temporal y un puerto de depuración libre, abre cada vista, espera a
 // que el laboratorio diga que está listo (window.__lab.ready) y guarda la captura.
@@ -14,11 +16,13 @@ import path from 'node:path'
 const args = process.argv.slice(2)
 let port = 5637
 let size = [1600, 900]
+let evalSrc = null
 while (args[0]?.startsWith('--')) {
   const k = args.shift()
   const v = args.shift()
   if (k === '--port') port = +v
   else if (k === '--size') size = v.split('x').map(Number)
+  else if (k === '--eval') evalSrc = fs.readFileSync(v, 'utf8')
 }
 if (args.length < 2 || args.length % 2) {
   console.error('uso: node tools/panel-lab/shot.mjs [--port N] [--size WxH] <salida.png> "<consulta>" …')
@@ -108,12 +112,18 @@ async function main() {
       const r = await send('Runtime.evaluate', { expression: 'window.__lab && window.__lab.ready === true', returnByValue: true })
       ok = r.result?.result?.value === true
     }
+    let info = null
+    if (evalSrc && ok) {
+      const r = await send('Runtime.evaluate', { expression: evalSrc, returnByValue: true })
+      info = r.result?.result?.value ?? r.result?.exceptionDetails?.exception?.description ?? JSON.stringify(r.result ?? r.error)
+    }
     await sleep(400)
     const shot = await send('Page.captureScreenshot', { format: 'png' })
     if (!shot.result?.data) throw new Error('sin captura: ' + JSON.stringify(shot.error ?? {}))
     fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true })
     fs.writeFileSync(out, Buffer.from(shot.result.data, 'base64'))
     console.log(`${ok ? 'ok ' : 'SIN LISTO '} ${out}  ← ${query}`)
+    if (info !== null) console.log('   ' + info)
     for (const e of [...new Set(errors)].slice(0, 8)) console.log('   consola:', String(e).slice(0, 300))
   }
   ws.close()

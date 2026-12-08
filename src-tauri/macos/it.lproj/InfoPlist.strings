@@ -1,0 +1,3 @@
+/* Avisos de permisos de macOS en este idioma (src-tauri/Info.plist tiene los de reserva, en inglés) */
+"NSMicrophoneUsageDescription" = "Autogiro usa il microfono solo per la radio vocale del multigiocatore, mentre tieni premuto il tasto per parlare.";
+"NSLocalNetworkUsageDescription" = "Autogiro si collega alla rete locale per giocare con gli amici sulla stessa rete wi-fi.";

@@ -70,6 +70,9 @@ class ReplayAircraft {
   engineRpm = 0
   onGround = false
   gearPos = 1
+  flapDeg = 0
+  flaperonDeg = 0
+  flapLever = 0
   tas = 0
   gLoad = 1
   agl = 0
@@ -419,6 +422,9 @@ export class Replay {
     r[C.brake] = ctl.wheelBrake
     r[C.trim] = ctl.trim
     r[C.airbrake] = ac.airbrake ?? 0
+    r[C.flapDeg] = ac.flapDeg ?? 0
+    r[C.flaperonDeg] = ac.flaperonDeg ?? 0
+    r[C.flapLever] = ac.flapLever ?? 0
     r[C.vario] = hd?.glider?.vario ?? 0
     r[C.ias] = hd?.iasKmh ?? ac.ias * 3.6
     r[C.altFt] = hd?.altFt ?? 0
@@ -896,6 +902,9 @@ export class Replay {
     a.noseSteer = r[C.noseSteer]
     a.engineRpm = r[C.engineRpm]
     a.gearPos = r[C.gearPos]
+    a.flapDeg = r[C.flapDeg]
+    a.flaperonDeg = r[C.flaperonDeg]
+    a.flapLever = r[C.flapLever]
     a.cgOff.set(r[C.cgx], r[C.cgy], r[C.cgz])
     a.hubBody.set(r[C.hbx], r[C.hby], r[C.hbz])
     a.onGround = (this.flags & FL.ground) !== 0

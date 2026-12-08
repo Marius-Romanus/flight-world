@@ -65,7 +65,8 @@ async fn check(app: &AppHandle) -> Result<(), Error> {
 
     // en Windows esto ejecuta el instalador (modo pasivo: solo barra de progreso) y cierra la app;
     // el instalador la vuelve a abrir al terminar. En Linux reemplaza el AppImage (o instala el
-    // .deb/.rpm pidiendo la contraseña) y vuelve aquí, así que el juego se reinicia él mismo
+    // .deb/.rpm pidiendo la contraseña) y en Mac sustituye Autogiro.app por la del .app.tar.gz;
+    // en los dos casos vuelve aquí, así que el juego se reinicia él mismo
     match update.download_and_install(|_, _| {}, || {}).await {
         Ok(()) => {
             if !cfg!(windows) {

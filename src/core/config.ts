@@ -682,8 +682,24 @@ export interface Settings {
   launch: 'winch' | 'aerotow'
   winchCable: number
   towHeight: number
+  /**
+   * Planeadores: quién vuela el lanzamiento. 'easy': un piloto automático lleva el planeador en la subida
+   * del torno o detrás de la remolcadora y suelta él a su altura; 'normal': lo vuela el piloto, que suelta
+   * con su tecla (y si lo hace mal, pasa lo que pasa de verdad).
+   */
+  launchMode: 'easy' | 'normal'
+  /**
+   * Planeadores: ayuda para encontrar las ascendencias. 'learner': se dibujan en el aire (dónde sube,
+   * dónde baja y hacia dónde las lleva el viento); 'hints': solo pistas; 'off': como de verdad (las nubes,
+   * las aves y el variómetro).
+   */
+  thermalAid: 'learner' | 'hints' | 'off'
+  /** aves en el cielo, en todos los juegos (las que planean marcan las térmicas) */
+  birds: boolean
   /** variómetro acústico */
   varioSound: boolean
+  /** planeadores con depósitos en las alas: lastre de agua con el que salen (0 vacíos … 1 llenos) */
+  waterBallast: number
   passenger: boolean
   /** con flotadores (solo los aparatos con juego de flotadores: src/families/gyro/sim/floatKit.ts) */
   floats: boolean
@@ -788,7 +804,11 @@ export const DEFAULT_SETTINGS: Settings = {
   launch: 'winch',
   winchCable: 1000,
   towHeight: 600,
+  launchMode: 'easy',
+  thermalAid: 'learner',
+  birds: true,
   varioSound: true,
+  waterBallast: 0,
   passenger: false,
   floats: false,
   liveries: {},

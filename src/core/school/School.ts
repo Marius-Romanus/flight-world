@@ -64,7 +64,7 @@ export interface SchoolHost {
 const KEPT: Array<keyof Settings> = [
   'locationId', 'customLat', 'customLon', 'customHeading', 'customName', 'mapLocationId', 'start', 'hour', 'windFrom', 'windSpeed', 'turbulence', 'windGustKt', 'fuelPct', 'failures', 'failRandom',
   // (los que tocan los ejercicios del planeador: lanzamiento, y día, nubes y viento del relieve para las térmicas)
-  'launch', 'winchCable', 'towHeight', 'dayOfYear', 'clouds', 'terrainWind',
+  'launch', 'launchMode', 'winchCable', 'towHeight', 'dayOfYear', 'clouds', 'terrainWind',
 ]
 const RESTORE_KEY = 'autogiro.school.restore'
 const DEG = Math.PI / 180

@@ -36,9 +36,15 @@ export interface GuideInput {
   cierva: boolean
   /**
    * aparato del catálogo: sus pasos propios `guide.<id>.<clave>` (los Cierva de cabeza fija, el C.6 que
-   * arranca el rotor con cuerda) sustituyen a los generales; si falta, solo los del C.30A con `cierva`
+   * arranca el rotor con cuerda) sustituyen a los generales; si falta, solo los del C.30A con `cierva`.
+   * Con varios, gana el primero que tenga el paso (los del aparato y, detrás, los de cómo despega).
    */
-  aircraft?: string
+  aircraft?: string | string[]
+  /**
+   * cifras del aparato para sus pasos (velocidades que cambian de un aparato a otro): cada `{nombre}` de
+   * los textos se sustituye por su valor. Las da la familia (`FamilyGame.guideVars`)
+   */
+  vars?: Record<string, string | number>
   /** con flotadores, en el agua o yendo a ella: pasos del hidro (si falta, no) */
   water?: boolean
   /** emergencia de motor en curso (null o falta: ninguna) */
@@ -130,25 +136,27 @@ export class Guide {
     this.el.classList.toggle('hidden', !show)
     if (!show) return
     const em = this.phase === 'emergency' ? s.emergency : null
-    const key = `${this.phase}|${s.aircraft ?? ''}|${s.cierva}|${s.water === true}|${this.goAround}|${em ? `${em.kind}|${Object.values(em.vars).join(',')}` : ''}`
+    const key = `${this.phase}|${s.aircraft ?? ''}|${s.cierva}|${s.water === true}|${this.goAround}|${em ? `${em.kind}|${Object.values(em.vars).join(',')}` : ''}|${s.vars ? Object.values(s.vars).join(',') : ''}`
     if (key === this.rendered) return
     this.rendered = key
     this.el.dataset.phase = this.phase
     this.el.dataset.em = em?.kind ?? ''
     const body = this.el.querySelector<HTMLElement>('.guide-body')!
-    body.innerHTML = this.html(s.cierva, s.water === true, em ?? null, s.aircraft)
+    body.innerHTML = this.html(s.cierva, s.water === true, em ?? null, s.aircraft, s.vars)
   }
 
-  private html(cierva: boolean, water: boolean, em: GuideEmergency | null, aircraft?: string): string {
-    const k = (key: string) =>
+  private html(cierva: boolean, water: boolean, em: GuideEmergency | null, aircraft?: string | string[], vars?: Record<string, string | number>): string {
+    const own = (key: string) => (typeof aircraft === 'string' ? [aircraft] : (aircraft ?? [])).find((id) => has(`guide.${id}.${key}`))
+    const k = (key: string, id = own(key)) =>
       t(
         water && has(`guide.water.${key}`)
           ? `guide.water.${key}`
-          : aircraft && has(`guide.${aircraft}.${key}`)
-            ? `guide.${aircraft}.${key}`
+          : id
+            ? `guide.${id}.${key}`
             : cierva && has(`guide.cierva.${key}`)
               ? `guide.cierva.${key}`
               : `guide.${key}`,
+        vars,
       )
     const foot = `<p class="guide-foot">${t('guide.foot')}</p>`
     switch (this.phase) {

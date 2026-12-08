@@ -13,7 +13,7 @@ o planeta em 3D, a meteorologia, o tráfego, o multijogador e os gráficos; cada
 aparelhos e as suas particularidades, e todos se veem uns aos outros nos aeródromos e no multijogador.
 
 <p align="center">
-  <a href="https://github.com/Marius-Romanus/autogiro"><img src="docs/img/juego-autogiro-pt.png" width="49%" alt="Autogiro: 21 autogiros, Windows e Linux, grátis. Ir à sua página para o descarregar" /></a>
+  <a href="https://github.com/Marius-Romanus/autogiro"><img src="docs/img/juego-autogiro-pt.png" width="49%" alt="Autogiro: 21 autogiros, Windows, Mac e Linux, grátis. Ir à sua página para o descarregar" /></a>
   <a href="src/families/glider"><img src="docs/img/juego-planeador-pt.png" width="49%" alt="Planeador (planadores): ASK 21, guincho e reboque, térmicas. Em desenvolvimento" /></a>
 </p>
 

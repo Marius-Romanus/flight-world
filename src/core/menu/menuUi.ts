@@ -4,6 +4,8 @@
 //   - pestañas (Aparato, Salida, Hora y meteo, Escenario, Multijugador) y la pantalla de Ajustes;
 //   - tarjetas y botones que manejan los selectores ocultos (aircraft, clouds, quality): se cambia
 //     el <select> y se lanza su «change», así que main.ts no se entera de la diferencia;
+//   - el panel de opciones del aparato (color, pasajero, flotadores, combustible, lo propio de su
+//     familia y fallos de motor), que sale del botón bajo las tarjetas hacia el centro;
 //   - lo que se dibuja a partir de los ajustes: plan de vuelo, ficha del aparato, arco del sol,
 //     rosa de los vientos con el rumbo de salida y datos de la salida.
 // refreshMenuUi() lo vuelve a pintar todo; se llama al tocar cualquier control y desde
@@ -63,6 +65,8 @@ export function setupMenuUi(h: MenuHooks): void {
     if (btn && box) pick(box.dataset.for!, btn.dataset.value!)
     const sw = el.closest<HTMLButtonElement>('button[data-livery]')
     if (sw) hooks.setLivery(sw.dataset.livery!)
+    // fila del plan de vuelo de algo que está en el panel de opciones (los fallos de motor)
+    if (el.closest('.plan-list li[data-opts]')) setOpts(true)
   })
   menu.addEventListener('keydown', (e) => {
     const li = (e.target as HTMLElement).closest<HTMLElement>('.plan-list li')
@@ -70,7 +74,17 @@ export function setupMenuUi(h: MenuHooks): void {
       e.preventDefault()
       e.stopPropagation()
       setTab(li.dataset.tab as MenuTab)
+      if (li.dataset.opts !== undefined) setOpts(true)
     }
+  })
+
+  // panel de opciones del aparato: lo abre y lo cierra su botón; también la X, Esc (menuBack), otra
+  // pestaña, «Volar» y un clic fuera (salvo en las tarjetas: así se comparan las opciones de cada aparato)
+  $('acOptsBtn').addEventListener('click', () => setOpts(!optsOpen(), true))
+  $('acOptsClose').addEventListener('click', () => setOpts(false, true))
+  $('btn-fly').addEventListener('click', () => setOpts(false))
+  menu.addEventListener('pointerdown', (e) => {
+    if (optsOpen() && !(e.target as HTMLElement).closest('#acOpts, #acOptsBtn, .ac-cards, .plan-list li[data-opts]')) setOpts(false)
   })
   // los manejadores de main.ts van en cada control y se ejecutan antes que estos
   menu.addEventListener('input', (e) => {
@@ -97,14 +111,22 @@ export function setupMenuUi(h: MenuHooks): void {
     const tgt = e.target as HTMLElement | null
     if (tgt?.closest('input, select, textarea, button, a, summary, [contenteditable], .plan-list li')) return
     e.preventDefault()
+    setOpts(false)
     hooks.fly()
   })
 
   setTab('aparato')
 }
 
-/** Vuelve de Ajustes o de Mandos a las pestañas. Devuelve false si ya estaba en ellas. */
+/**
+ * Esc dentro del menú: cierra el panel de opciones del aparato, o vuelve de Ajustes o de Mandos a las
+ * pestañas. Devuelve false si no había nada de eso (y entonces Esc cierra el menú).
+ */
 export function menuBack(): boolean {
+  if (optsOpen()) {
+    setOpts(false, true)
+    return true
+  }
   if (menu?.dataset.screen !== 'settings' && menu?.dataset.screen !== 'controls') return false
   setScreen('main')
   return true
@@ -115,13 +137,33 @@ function setTab(tab: MenuTab): void {
   const changed = menu.dataset.tab !== tab
   menu.dataset.tab = tab
   menu.dataset.screen = 'main'
-  if (changed) menu.querySelector('.m-content')?.scrollTo({ top: 0 })
+  if (changed) {
+    setOpts(false)
+    menu.querySelector('.m-content')?.scrollTo({ top: 0 })
+  }
   refreshMenuUi()
 }
 
 function setScreen(screen: 'main' | 'settings' | 'controls'): void {
   menu.dataset.screen = screen
+  if (screen !== 'main') setOpts(false)
   refreshMenuUi()
+}
+
+const optsOpen = () => Boolean(menu) && !$('acOpts').hidden
+
+/** Abre o cierra el panel de opciones del aparato (`focus`: lleva el foco al panel o, al cerrar, al botón). */
+function setOpts(open: boolean, focus = false): void {
+  if (!menu || optsOpen() === open) return
+  const panel = $('acOpts')
+  const btn = $('acOptsBtn')
+  panel.hidden = !open
+  menu.classList.toggle('ao-open', open)
+  btn.setAttribute('aria-expanded', String(open))
+  if (open) {
+    panel.querySelector('.ao-body')?.scrollTo({ top: 0 })
+    if (focus) panel.focus({ preventScroll: true })
+  } else if (focus) btn.focus({ preventScroll: true })
 }
 
 /** Tarjeta o botón de un selector oculto: cambia el <select> como si se hubiera elegido en él. */
@@ -257,8 +299,10 @@ function drawAircraft(s: Settings): void {
   }
   drawFloats(s, a.id)
   drawLivery(s, a.id)
-  // combustible al salir y fallos de motor de la Escuela (fuelMenu.ts)
+  // combustible al salir y fallos de motor (fuelMenu.ts)
   refreshFuelMenu(s)
+  $('acOptsName').textContent = aircraftName(a)
+  $('acOptsSum').textContent = optsSummary(s, a.id)
   for (const card of $('acCards').querySelectorAll<HTMLElement>('.ac-card')) {
     const id = card.dataset.value!
     // (un aparato nuevo sin sus claves ac.<id>.tag/.short/.maker sale sin etiqueta y con su nota)
@@ -340,6 +384,30 @@ function drawLivery(s: Settings, id: string): void {
   $('liveryNote').textContent = liveryName(chosen)
 }
 
+/**
+ * Resumen de lo elegido en el panel de opciones, para su botón: color, pasajero, flotadores, combustible,
+ * lo de la familia (lo marcado en cada campo de su hueco: torno, 1000 m…) y fallos de motor.
+ */
+function optsSummary(s: Settings, id: string): string {
+  const parts: string[] = []
+  const all = liveriesFor(id)
+  if (all.length) parts.push(liveryName(all.find((l) => l.id === s.liveries[id]) ?? all[0]))
+  parts.push(t(s.passenger ? 'plan.pax' : 'plan.solo'))
+  if (airframeOf(id, s.floats).floats?.length) parts.push(t('plan.floats'))
+  parts.push(fuelPlanText(s))
+  const slot = $('familySlot')
+  if (slot && !slot.hidden) {
+    for (const f of slot.querySelectorAll<HTMLElement>('.m-field')) {
+      const radio = f.querySelector<HTMLInputElement>('input[type=radio]:checked')
+      const sel = f.querySelector<HTMLSelectElement>('select')
+      parts.push((radio ? radio.nextElementSibling?.textContent : sel?.selectedOptions[0]?.textContent)?.trim() ?? '')
+    }
+  }
+  parts.push(failPlanText(s))
+  const out = parts.filter(Boolean).join(' · ')
+  return out.charAt(0).toUpperCase() + out.slice(1)
+}
+
 const ARC = { x0: 18, x1: 282, cx: 150, rx: 132, ry: 88, hy: 104 }
 
 function drawSun(s: Settings, sun: ReturnType<typeof sunTimes>): void {
@@ -413,7 +481,7 @@ function drawPlan(s: Settings, loc: Location, sun: ReturnType<typeof sunTimes>):
   const google = s.scenery === 'google'
   const extras = [s.buildings && t('plan.buildings'), s.trees && t('plan.trees'), s.power && t('plan.power'), s.catastro && t('plan.catastro')].filter(Boolean)
   const start = isPlace(loc) || s.start === 'air' ? t('plan.inFlight') : t('plan.onRunway')
-  const rows: Array<{ tab: MenuTab; k: string; v: string; s?: string; warn?: boolean }> = [
+  const rows: Array<{ tab: MenuTab; k: string; v: string; s?: string; warn?: boolean; opts?: boolean }> = [
     { tab: 'aparato', k: t('plan.aircraft'), v: aircraftName(aircraftById(s.aircraft)), s: [t(s.passenger ? 'plan.pax' : 'plan.solo') + (airframeOf(s.aircraft, s.floats).floats?.length ? ` · ${t('plan.floats')}` : ''), fuelPlanText(s)].filter(Boolean).join(' · ') },
     { tab: 'salida', k: t('plan.departure'), v: locationName(loc), s: start },
     {
@@ -439,14 +507,14 @@ function drawPlan(s: Settings, loc: Location, sun: ReturnType<typeof sunTimes>):
       warn: google && !s.googleKey,
     },
   ]
-  // fallos de motor (pestaña Escuela): solo si hay alguno elegido
+  // fallos de motor (en las opciones del aparato): solo si hay alguno elegido
   const fail = failPlanText(s)
-  if (fail) rows.push({ tab: 'escuela', k: t('menu.failT'), v: fail.charAt(0).toUpperCase() + fail.slice(1) })
+  if (fail) rows.push({ tab: 'aparato', opts: true, k: t('menu.failT'), v: fail.charAt(0).toUpperCase() + fail.slice(1) })
   const cur = menu.dataset.tab
   $('planList').innerHTML = rows
     .map(
       (r) =>
-        `<li data-tab="${r.tab}" tabindex="0" role="button"${r.tab === cur ? ' class="on"' : ''}>` +
+        `<li data-tab="${r.tab}"${r.opts ? ' data-opts' : ''} tabindex="0" role="button"${r.tab === cur ? ' class="on"' : ''}>` +
         `<span class="k">${esc(r.k)}</span><span class="v">${esc(r.v)}</span>` +
         (r.s ? `<span class="s${r.warn ? ' warn' : ''}">${esc(r.s)}</span>` : '') +
         `</li>`,

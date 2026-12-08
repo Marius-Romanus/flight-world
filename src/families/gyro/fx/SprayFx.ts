@@ -1,7 +1,7 @@
-// Fumigación (ELA Gyro Tractor): con el paso abierto (tecla U, botón Y del mando o el botón de la
-// barra superior) sale caldo por cada boquilla de las barras (nodos `spray_NN` del modelo). Las gotas
-// salen con la velocidad del aparato y el soplado del rotor, el aire las frena enseguida, caen
-// despacio, derivan con el viento y se posan en el suelo.
+// Fumigación (ELA Gyro Tractor): con el paso abierto (tecla U, botón Y del mando o su botón de la
+// barra superior, src/core/hud/SystemButtons.ts) sale caldo por cada boquilla de las barras (nodos
+// `spray_NN` del modelo). Las gotas salen con la velocidad del aparato y el soplado del rotor, el
+// aire las frena enseguida, caen despacio, derivan con el viento y se posan en el suelo.
 //
 // La tolva se vacía según la dosis (l/ha), la anchura de pasada y la velocidad respecto al suelo
 // (como el caudalímetro del AgNav: a más velocidad, más caudal), y el producto que sale aligera el
@@ -33,7 +33,7 @@ import {
   type Matrix4,
   type Object3D,
 } from 'three'
-import { addStrings, onLangChange, t } from '../../../core/i18n.ts'
+import { addStrings, t } from '../../../core/i18n.ts'
 import { OVERLAY_LAYER } from '../../../core/render/Graphics.ts'
 import { hideWhenEmpty } from '../../../core/render/emptyDraws.ts'
 import type { SprayerSpec } from '../sim/airframes.ts'
@@ -103,10 +103,6 @@ export class CropSprayer {
   /** boquillas en ejes de la raíz del aparato (CG); se calculan la primera vez */
   private local: Vector3[] = []
   private acc: number[] = []
-  private readonly btn: HTMLButtonElement
-  private readonly level: HTMLElement
-  private readonly amount: HTMLElement
-  private shownL = -1
 
   // gotas (anillo): posición, velocidad, suelo bajo ellas, edad, vida, tamaños, giro y opacidad
   private readonly p = new Float32Array(MAX * 3)
@@ -171,40 +167,11 @@ export class CropSprayer {
       this.root.add(mesh)
     }
     scene.add(this.root)
-
-    // botón de la barra superior con el nivel de la tolva (solo con un aparato que fumiga)
-    const b = document.createElement('button')
-    b.id = 'btn-spray'
-    b.type = 'button'
-    b.className = 'hidden'
-    b.setAttribute('aria-pressed', 'false')
-    b.innerHTML = '<span class="label"></span><span class="tank"><i></i></span><span class="litres"></span><kbd>U</kbd>'
-    // sin foco tras el clic: si no, Espacio (frenos) volvería a pulsar el botón
-    b.addEventListener('mousedown', (e) => e.preventDefault())
-    this.btn = b
-    this.level = b.querySelector('.tank i') as HTMLElement
-    this.amount = b.querySelector('.litres') as HTMLElement
-    const lightsBtn = document.getElementById('btn-lights')
-    if (lightsBtn) lightsBtn.after(b)
-    else document.getElementById('topbar')?.appendChild(b)
-    this.relabel()
-    onLangChange(() => this.relabel())
-  }
-
-  /** El botón de la barra superior (main.ts le pone el clic). */
-  get button(): HTMLButtonElement {
-    return this.btn
   }
 
   /** ¿El aparato cargado fumiga? */
   get available(): boolean {
     return this.spec !== null && this.nozzles.length > 0
-  }
-
-  /** Textos del botón en el idioma de la interfaz. */
-  private relabel(): void {
-    ;(this.btn.querySelector('.label') as HTMLElement).textContent = t('spray.label')
-    this.btn.title = t('spray.title')
   }
 
   /** Aparato nuevo o salida otra vez: tolva cargada, paso cerrado, sin gotas en el aire. */
@@ -214,13 +181,11 @@ export class CropSprayer {
     this.on = false
     this.flow = 0
     this.litres = this.spec ? this.spec.load : 0
-    // (null: se vuela un aparato de otra familia; el botón, fuera)
+    // (null: se vuela un aparato de otra familia)
     if (ac) ac.setPayload(this.spec ? this.litres * this.spec.density : 0)
-    else this.btn.classList.add('hidden')
     this.age.fill(1)
     this.life.fill(1)
     this.geo.instanceCount = 0
-    this.shownL = -1
   }
 
   /** Boquillas del modelo (cambian al cargar otro aparato, que llega después del spawn). */
@@ -254,7 +219,6 @@ export class CropSprayer {
   update(dt: number, ac: Autogyro, root: Object3D, wind: Vector3, groundY: number | null, flying: boolean): string | null {
     let msg: string | null = null
     const spec = this.spec
-    this.btn.classList.toggle('hidden', !this.available)
     if (spec && this.available) {
       if (this.on && flying && this.litres > 0) {
         const gs = Math.hypot(ac.vel.x, ac.vel.z)
@@ -267,20 +231,9 @@ export class CropSprayer {
           msg = t('toast.sprayEmpty')
         }
       } else this.flow = 0
-      this.updateButton(spec)
     }
     this.step(dt, wind)
     return msg
-  }
-
-  private updateButton(spec: SprayerSpec): void {
-    const l = Math.round(this.litres)
-    this.btn.classList.toggle('on', this.on)
-    this.btn.setAttribute('aria-pressed', String(this.on))
-    if (l === this.shownL) return
-    this.shownL = l
-    this.amount.textContent = `${l} l`
-    this.level.style.width = `${Math.round((100 * this.litres) / spec.hopper)}%`
   }
 
   /** Pone la luz de las gotas a partir del sol y del cielo de la escena (como el polvo de CrashFx). */

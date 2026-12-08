@@ -10,20 +10,28 @@
 //           front  de frente al panel, perpendicular a su cara (para comparar con una foto frontal)
 //           left / right / stick   los mandos de la pared izquierda, la derecha y la palanca
 //           ext    por fuera, tres cuartos
+//           handL / handR   la mano izquierda o la derecha del piloto vista desde sus ojos, de cerca; con
+//                  off=x,y,z, desde ese punto respecto a la muñeca (y el piloto entero a la vista)
+//           footL / footR   el tobillo del piloto, de cerca (botas y bajos del pantalón); off=x,y,z como
+//                  arriba. Casi todos los aparatos tienen carenado: la cámara, por encima y cerca
 //   fov     campo de visión vertical (grados; por defecto 72 en eye/sim, 40 en front)
 //   pitch, yaw   giro extra de la cámara (grados)       dist  distancia de la vista front (m)
 //   cam=x,y,z & look=x,y,z   cámara a mano, en coordenadas del modelo de three (+X morro, +Y arriba,
 //           +Z derecha), relativas al ojo del piloto si rel=1
 //   face    número de la cara de panel a la que mira front (0 = principal)
 //   state   cruise (por defecto) | ground | off | prerot | climb     night=1  de noche
-//   ias, alt, vs, rotor, engine, hdg, fuel, thr, brake, pre, trim, pitchDeg, rollDeg   lecturas a mano
+//   ias, alt, vs, rotor, engine, hdg, fuel, thr, brake, pre, trim, airbrake, flapLever, pitchDeg, rollDeg   lecturas a mano
 //   hide=stick,…  oculta esos nodos (la palanca tapa el panel en la vista front)
 //   pilot=1 deja ver al piloto (en las vistas de cabina se oculta, como en el simulador)
+//   pax=1   con pasajero        crew=N  semilla de la tripulación (personas y ropa; sin ella, al azar)
+//   late=wheelBrake:1,airbrake:0.8,prerotator:1,rotorBrake:1,lights:1,cable:1   mandos que se accionan cuando la tripulación ya
+//           está sentada (para ver la mano ir a la palanca o al interruptor)   wait=s  segundos hasta la captura
 
 import '../../src/families/index.ts'
 import { AmbientLight, Color, DirectionalLight, HemisphereLight, Object3D, PerspectiveCamera, Quaternion, Scene, Vector3, WebGLRenderer, SRGBColorSpace, ACESFilmicToneMapping, Euler } from 'three'
 import { AircraftView, type AircraftPose, type ViewControls } from '../../src/core/aircraft/AircraftView.ts'
-import { airframeById } from '../../src/families/gyro/sim/airframes.ts'
+import type { Airframe } from '../../src/families/gyro/sim/airframes.ts'
+import { airframeOf } from '../../src/core/family.ts'
 import { aircraftById, aircraftUrl } from '../../src/core/aircraft/catalog.ts'
 import { Hud, type HudData } from '../../src/core/hud/Hud.ts'
 import { LIGHT_LAYER, OVERLAY_LAYER } from '../../src/core/render/Graphics.ts'
@@ -58,7 +66,9 @@ const view = new AircraftView(true)
 scene.add(view.root)
 const hud = new Hud(document.createElement('canvas'))
 const model = aircraftById(id)
-const af = airframeById(model.id, q.get('floats') === '1')
+// (un planeador no tiene rotor, motor ni cabeza: esos campos faltan)
+const af = airframeOf(model.id, q.get('floats') === '1') as Partial<Airframe> & ReturnType<typeof airframeOf>
+if (q.has('crew')) view.crew.seed = Number(q.get('crew'))
 
 // --- estado del vuelo de mentira
 const STATES: Record<string, Partial<HudData> & { thr: number; pitch?: number; roll?: number }> = {
@@ -70,7 +80,8 @@ const STATES: Record<string, Partial<HudData> & { thr: number; pitch?: number; r
 }
 const st = STATES[q.get('state') ?? 'cruise'] ?? STATES.cruise
 const k = af.rpmScale ?? 1
-const tachK = af.engine.tach ? (af.engine.tach.red || af.engine.tach.max) / 5800 : 1
+const tach = af.engine?.tach
+const tachK = tach ? (tach.red || tach.max) / 5800 : 1
 const ctl: ViewControls & { trim: number; rotorBrake: boolean; parkBrake: boolean } = {
   pitch: numQ('stickPitch', 0.1),
   roll: numQ('stickRoll', 0),
@@ -79,6 +90,7 @@ const ctl: ViewControls & { trim: number; rotorBrake: boolean; parkBrake: boolea
   wheelBrake: numQ('brake', st.parkBrake ? 1 : 0),
   prerotator: q.has('pre') ? q.get('pre') === '1' : st.prerot === true,
   trim: numQ('trim', 0.15),
+  airbrake: numQ('airbrake', 0),
   rotorBrake: st.rotorBrake === true,
   parkBrake: st.parkBrake === true,
 }
@@ -117,7 +129,7 @@ const hd: HudData = {
   cockpit: true,
   hint: '',
   rpmScale: af.rpmScale,
-  tach: af.engine.tach,
+  tach,
   asi: af.asi,
 }
 const DEG = Math.PI / 180
@@ -125,9 +137,10 @@ const pose: AircraftPose & { omega: Vector3 } = {
   pos: new Vector3(),
   quat: new Quaternion().setFromEuler(new Euler(numQ('rollDeg', st.roll ?? 0) * DEG, 0, numQ('pitchDeg', st.pitch ?? 0) * DEG, 'YZX')),
   vel: new Vector3((hd.iasKmh / 3.6) * 1, 0, 0),
-  hubBody: af.hub.clone().sub(af.cg),
-  rotor: { omega: (hd.rotorRpm * Math.PI) / 30, rpm: hd.rotorRpm, normal: new Vector3(0, 1, 0) },
-  headPitch: (af.head.base * Math.PI) / 180,
+  hubBody: af.hub && af.cg ? af.hub.clone().sub(af.cg) : undefined,
+  rotor: af.rotor ? { omega: (hd.rotorRpm * Math.PI) / 30, rpm: hd.rotorRpm, normal: new Vector3(0, 1, 0) } : undefined,
+  headPitch: af.head ? (af.head.base * Math.PI) / 180 : undefined,
+  flapLever: numQ('flapLever', 0),
   headRoll: 0,
   rudder: 0,
   noseSteer: 0,
@@ -137,7 +150,7 @@ const pose: AircraftPose & { omega: Vector3 } = {
 }
 // el laboratorio enseña la cabina «nivelada»: la actitud solo la ven los instrumentos
 const level = new Quaternion()
-const poseView = { ...pose, quat: level }
+const poseView: AircraftPose = { ...pose, quat: level, cableOn: false }
 pose.vel.applyQuaternion(pose.quat)
 
 const wind = new Vector3(-2, 0, 1)
@@ -145,6 +158,9 @@ const eye = new Vector3()
 const tmp = new Vector3()
 let ready = false
 let frames = 0
+/** segundos con la tripulación sentada */
+let seated = 0
+let lateDone = false
 
 function parseVec(s: string | null): Vector3 | null {
   if (!s) return null
@@ -186,10 +202,20 @@ function panelFrame(n: number): { c: Vector3; nrm: Vector3; up: Vector3 } | null
   return { c, nrm, up }
 }
 
+/** El tobillo del piloto (para mirar de cerca botas y bajos del pantalón). */
+function footWorld(s: 'l' | 'r', out: Vector3): boolean {
+  const occupant = (view.crew as unknown as { occupants: { figure: { root: { getObjectByName(n: string): { getWorldPosition(v: Vector3): Vector3 } | undefined } } }[] }).occupants[0]
+  const bone = occupant?.figure.root.getObjectByName('foot_' + s)
+  if (!bone) return false
+  bone.getWorldPosition(out)
+  return true
+}
+
 function placeCamera(): void {
   view.eyeWorld(eye)
-  const cockpitView = !['ext'].includes(viewName) && q.get('pilot') !== '1'
+  const cockpitView = !(viewName === 'ext' || /^foot/.test(viewName) || (/^hand/.test(viewName) && q.has('off'))) && q.get('pilot') !== '1'
   view.setCockpitView(cockpitView)
+  view.setPassenger(q.get('pax') === '1')
   const pf = panelFrame(numQ('face', 0))
   let fov = 72
   const cam = parseVec(q.get('cam'))
@@ -224,6 +250,20 @@ function placeCamera(): void {
     if (stick) camera.lookAt(stick.getWorldPosition(tmp).add(new Vector3(0, 0.36, 0)))
     else camera.lookAt(tmp.copy(eye).add(new Vector3(0.3, -0.6, 0)))
     fov = 45
+  } else if ((viewName === 'handL' || viewName === 'handR') && view.crew.handWorld(viewName === 'handL' ? 'l' : 'r', tmp)) {
+    const s = viewName === 'handL' ? -1 : 1
+    void s
+    const off = parseVec(q.get('off'))
+    if (off) camera.position.copy(tmp).add(off)
+    else camera.position.copy(eye)
+    camera.up.set(0, 1, 0)
+    camera.lookAt(tmp.add(new Vector3(0.04, 0, 0)))
+    fov = off ? 40 : 34
+  } else if ((viewName === 'footL' || viewName === 'footR') && footWorld(viewName === 'footL' ? 'l' : 'r', tmp)) {
+    camera.position.copy(tmp).add(parseVec(q.get('off')) ?? new Vector3(-0.05, 0.4, viewName === 'footL' ? -0.25 : 0.25))
+    camera.up.set(0, 1, 0)
+    camera.lookAt(tmp)
+    fov = 34
   } else if (viewName === 'ext') {
     camera.position.copy(eye).add(new Vector3(2.6, 0.9, 2.2))
     camera.up.set(0, 1, 0)
@@ -264,10 +304,25 @@ function frame(): void {
     }
     placeCamera()
     view.cockpit.update(dt, pose, wind, camera.position, hud, hd, true)
-    frames++
-    if (frames === 40) {
+    // (las capturas esperan a que la tripulación esté cargada y sentada)
+    if (view.crew.ready) {
+      frames++
+      seated += dt
+    }
+    if (!lateDone && seated > 0.2 && q.has('late')) {
+      lateDone = true
+      for (const kv of q.get('late')!.split(',')) {
+        const [key, val] = kv.split(':')
+        if (key === 'lights') view.lights.on = val === '1'
+        else if (key === 'cable') (poseView as { cableOn: boolean }).cableOn = val === '1'
+        else if (key === 'prerotator' || key === 'rotorBrake') (ctl as unknown as Record<string, boolean>)[key] = val === '1'
+        else (ctl as unknown as Record<string, number>)[key] = Number(val)
+      }
+    }
+    if (!ready && frames >= 40 && seated >= numQ('wait', 0.6)) {
       ready = true
-      ;(window as unknown as { __lab: unknown }).__lab = { ready: true, id, view: viewName, hd, ctl }
+      // (`aircraft`: la vista entera, para inspeccionarla desde la consola)
+      ;(window as unknown as { __lab: unknown }).__lab = { ready: true, id, view: viewName, hd, ctl, aircraft: view }
     }
   }
   renderer.render(scene, camera)

@@ -1,0 +1,82 @@
+{
+ "ph_side": {
+  "extra": true,
+  "loc": [
+   11.6,
+   -19.0,
+   1.5
+  ],
+  "target": [
+   -0.8,
+   0.0,
+   0.25
+  ],
+  "lens": 98,
+  "rotor": 0,
+  "prop": 0
+ },
+ "ph_q_front": {
+  "extra": true,
+  "loc": [
+   2.6,
+   6.4,
+   0.95
+  ],
+  "target": [
+   -0.8,
+   0.0,
+   -0.1
+  ],
+  "lens": 37,
+  "rotor": 0,
+  "prop": 0
+ },
+ "ph_q_rear": {
+  "extra": true,
+  "loc": [
+   -5.2,
+   -2.2,
+   0.55
+  ],
+  "target": [
+   -1.3,
+   0.45,
+   0.38
+  ],
+  "lens": 17,
+  "rotor": 0,
+  "prop": 0
+ },
+ "ph_cockpit": {
+  "extra": true,
+  "loc": [
+   1.5,
+   -1.35,
+   1.0
+  ],
+  "target": [
+   1.05,
+   0.0,
+   0.05
+  ],
+  "lens": 24,
+  "rotor": 0,
+  "prop": 0
+ },
+ "ph_front": {
+  "extra": true,
+  "loc": [
+   6.0,
+   0.0,
+   0.3
+  ],
+  "target": [
+   0.0,
+   0.0,
+   0.12
+  ],
+  "lens": 44,
+  "rotor": 0,
+  "prop": 0
+ }
+}

@@ -19,6 +19,7 @@ addStrings('es', {
   'mpapp.lanAppNoIp': '<b>Desde su propia app</b>: en <i>Servidor de salas</i> escriben <code>&lt;tu-IP&gt;:{port}</code>',
   'mpapp.fwLinux': 'Si tienes el cortafuegos activado (ufw, firewalld…), tiene que dejar entrar el puerto {port}.',
   'mpapp.fwWindows': 'Si al abrir Autogiro la primera vez Windows preguntó por el firewall, tiene que estar permitido en redes privadas.',
+  'mpapp.fwMac': 'Si tienes activado el cortafuegos del Mac y preguntó si Autogiro acepta conexiones entrantes, tiene que estar en «Permitir».',
   'mpapp.homeTitle': 'Amigos en su casa',
   'mpapp.homeIntro':
     'Tu ordenador tiene que verse desde Internet. Lo más fácil es un <b>túnel de Cloudflare</b>: gratis, sin cuenta y sin tocar el router. Solo lo haces tú.',
@@ -26,6 +27,7 @@ addStrings('es', {
     'En una terminal:{cmd} <small>Descarga el programa en la carpeta en la que estés.</small>',
   'mpapp.installWindows':
     'En PowerShell:{cmd} <small>Cierra y vuelve a abrir PowerShell después de instalarlo.</small>',
+  'mpapp.installMac': 'En la app Terminal:{cmd} <small>Descarga el programa en la carpeta en la que estés.</small>',
   'mpapp.step1': '<b>Instala cloudflared</b> (solo la primera vez). {install}',
   'mpapp.step2':
     '<b>Abre el túnel</b> y deja esa ventana abierta:{cmd} <small>A los pocos segundos muestra, dentro de un recuadro, una dirección <code>https://…trycloudflare.com</code>.</small>',
@@ -62,6 +64,7 @@ addStrings('en', {
   'mpapp.lanAppNoIp': '<b>From their own app</b>: in <i>Room server</i> they type <code>&lt;your-IP&gt;:{port}</code>',
   'mpapp.fwLinux': 'If you have a firewall turned on (ufw, firewalld…), it has to let port {port} in.',
   'mpapp.fwWindows': 'If Windows asked about the firewall the first time you opened Autogiro, it has to be allowed on private networks.',
+  'mpapp.fwMac': 'If the Mac firewall is turned on and asked whether Autogiro may accept incoming connections, it has to be set to “Allow”.',
   'mpapp.homeTitle': 'Friends at their homes',
   'mpapp.homeIntro':
     'Your computer has to be reachable from the Internet. The easiest way is a <b>Cloudflare tunnel</b>: free, no account and no router changes. Only you do this.',
@@ -69,6 +72,7 @@ addStrings('en', {
     'In a terminal:{cmd} <small>It downloads the program into the folder you are in.</small>',
   'mpapp.installWindows':
     'In PowerShell:{cmd} <small>Close and reopen PowerShell after installing it.</small>',
+  'mpapp.installMac': 'In the Terminal app:{cmd} <small>It downloads the program into the folder you are in.</small>',
   'mpapp.step1': '<b>Install cloudflared</b> (first time only). {install}',
   'mpapp.step2':
     '<b>Open the tunnel</b> and leave that window open:{cmd} <small>After a few seconds it shows, inside a box, an address like <code>https://…trycloudflare.com</code>.</small>',
@@ -92,6 +96,24 @@ addStrings('en', {
   'mpapp.ok': 'Got it',
 })
 
+// Lo de Mac en los otros cuatro idiomas (el resto de sus textos está en src/core/locales/<idioma>.ts).
+addStrings('pt', {
+  'mpapp.fwMac': 'Se tiveres a firewall do Mac ativa e ela perguntou se o Autogiro pode aceitar ligações de entrada, tem de estar em «Permitir».',
+  'mpapp.installMac': 'Na aplicação Terminal:{cmd} <small>Descarrega o programa para a pasta onde estás.</small>',
+})
+addStrings('it', {
+  'mpapp.fwMac': 'Se hai attivato il firewall del Mac e ha chiesto se Autogiro può accettare connessioni in entrata, deve essere su «Consenti».',
+  'mpapp.installMac': "Nell'app Terminale:{cmd} <small>Scarica il programma nella cartella in cui ti trovi.</small>",
+})
+addStrings('fr', {
+  'mpapp.fwMac': 'Si le pare-feu du Mac est activé et a demandé si Autogiro peut accepter les connexions entrantes, il doit être sur « Autoriser ».',
+  'mpapp.installMac': "Dans l'app Terminal :{cmd} <small>Le programme est téléchargé dans le dossier où vous êtes.</small>",
+})
+addStrings('de', {
+  'mpapp.fwMac': 'Wenn die Mac-Firewall eingeschaltet ist und gefragt hat, ob Autogiro eingehende Verbindungen annehmen darf, muss das auf „Erlauben“ stehen.',
+  'mpapp.installMac': 'In der App „Terminal“:{cmd} <small>Das Programm wird in den Ordner heruntergeladen, in dem du gerade bist.</small>',
+})
+
 /** Lo que inyecta la app (src-tauri/src/main.rs) antes de cargar la página. */
 export interface DesktopApp {
   version: string
@@ -99,13 +121,24 @@ export interface DesktopApp {
   port: number
   /** IP de este ordenador en la red local, si se sabe */
   lan: string | null
-  /** sistema de la app: "windows" o "linux" (las versiones anteriores a Linux no lo mandan) */
+  /** sistema de la app: "windows", "macos" o "linux" (las versiones anteriores a Linux no lo mandan) */
   os?: string
 }
 
-/** Instalar cloudflared y abrir el túnel, en PowerShell (Windows) o en la terminal (Linux). */
+/** Instalar cloudflared y abrir el túnel, en PowerShell (Windows) o en la terminal (Mac y Linux). */
 function tunnelSteps(app: DesktopApp): { install: string; run: string; shell: string; window: string } {
   const url = `http://localhost:${app.port}`
+  if (app.os === 'macos') {
+    // sin Homebrew: el de Apple Silicon (arm64) o el de Intel (x86_64 → amd64); bajado con curl,
+    // macOS no le pone la cuarentena y arranca sin el aviso de app sin firmar
+    const tgz = 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-darwin-$(uname -m | sed s/x86_64/amd64/).tgz'
+    return {
+      install: t('mpapp.installMac', { cmd: cmd(`curl -L ${tgz} | tar xz`) }),
+      run: cmd(`./cloudflared tunnel --url ${url}`),
+      shell: t('mpapp.shellLinux'),
+      window: t('mpapp.windowLinux'),
+    }
+  }
   if (app.os === 'linux') {
     const bin = 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64'
     return {
@@ -138,7 +171,9 @@ export function appWhereText(app: DesktopApp): { cls: string; html: string } {
 export function appCardHtml(app: DesktopApp): string {
   const port = app.port
   const lanUrl = app.lan ? `http://${app.lan}:${port}` : ''
-  const linux = app.os === 'linux'
+  // Mac y Linux: sin la nota de «la app usa siempre la gráfica dedicada» (eso es de WebView2)
+  const linux = app.os === 'linux' || app.os === 'macos'
+  const fw = app.os === 'macos' ? 'mpapp.fwMac' : linux ? 'mpapp.fwLinux' : 'mpapp.fwWindows'
   const tunnel = tunnelSteps(app)
   const gpu = `<details><summary>${t('gpu.howto')}</summary>${gpuHelpHtml()}</details>`
   return `
@@ -153,7 +188,7 @@ export function appCardHtml(app: DesktopApp): string {
         <li>${lanUrl ? t('mpapp.lanBrowserIp', { address: cmd(lanUrl) }) : t('mpapp.lanBrowserNoIp', { port })}</li>
         <li>${app.lan ? t('mpapp.lanAppIp', { address: cmd(`${app.lan}:${port}`) }) : t('mpapp.lanAppNoIp', { port })}</li>
       </ul>
-      <p><small>${t(linux ? 'mpapp.fwLinux' : 'mpapp.fwWindows', { port })}</small></p>
+      <p><small>${t(fw, { port })}</small></p>
       <h3>${t('mpapp.homeTitle')}</h3>
       <p>${t('mpapp.homeIntro')}</p>
       <ol class="mp-steps">

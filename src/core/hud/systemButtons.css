@@ -1,6 +1,12 @@
-/* botón «Tren» de la barra superior (src/core/hud/GearButton.ts): mismo aspecto que el de luces; la luz va
-   con los colores del indicador del panel (verde abajo, ámbar moviéndose, azul arriba) */
-#btn-gear {
+/* botones de lo especial de cada aparato en la barra superior (src/core/hud/SystemButtons.ts): mismo
+   aspecto que el de «Luces» (style.css), luz amarilla si está activo y gris si está apagado */
+#sys-btns {
+  display: contents;
+}
+#btn-lights.hidden {
+  display: none;
+}
+.sys-btn {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
@@ -15,56 +21,51 @@
   font: 600 15px/1.1 var(--font-cond);
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 0.2s, border-color 0.2s, color 0.2s;
 }
-#btn-gear.hidden {
-  display: none;
-}
-#btn-gear:hover {
+.sys-btn:hover {
   background: rgba(8, 10, 12, 0.82);
   color: #fff;
 }
-#btn-gear kbd {
+.sys-btn kbd {
   font-size: 12px;
   opacity: 0.7;
 }
-#btn-gear .lamp {
+.sys-btn .value {
+  font-variant-numeric: tabular-nums;
+  text-transform: none;
+  opacity: 0.85;
+}
+.sys-btn .lamp {
   width: 9px;
   height: 9px;
   background: rgba(255, 255, 255, 0.2);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
   transition: background 0.2s, box-shadow 0.2s;
 }
-#btn-gear.down {
-  border-bottom-color: #7ee08a;
+.sys-btn.on,
+.sys-btn.moving {
+  border-bottom-color: var(--accent);
   color: #fff;
 }
-#btn-gear.down .lamp {
-  background: #7ee08a;
-  box-shadow: 0 0 8px 2px rgba(126, 224, 138, 0.6);
+.sys-btn.on .lamp,
+.sys-btn.moving .lamp {
+  background: var(--accent);
+  box-shadow: 0 0 8px 2px rgba(246, 196, 0, 0.7);
 }
-#btn-gear.moving {
-  border-bottom-color: #ffcf3a;
-  color: #fff;
+.sys-btn.moving .lamp {
+  animation: sys-blink 0.8s steps(1) infinite;
 }
-#btn-gear.moving .lamp {
-  background: #ffcf3a;
-  box-shadow: 0 0 8px 2px rgba(255, 207, 58, 0.6);
-  animation: gear-blink 0.8s steps(1) infinite;
-}
-#btn-gear.up .lamp {
-  background: #4fc3f7;
-  box-shadow: 0 0 8px 2px rgba(79, 195, 247, 0.55);
-}
-@keyframes gear-blink {
+@keyframes sys-blink {
   50% {
     background: rgba(255, 255, 255, 0.2);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  #btn-gear.moving .lamp {
+  .sys-btn.moving .lamp {
     animation: none;
   }
 }

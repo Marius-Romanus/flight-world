@@ -13,6 +13,8 @@ export type Action = PressId | 'wheelMode'
 
 /** gas por muesca de rueda en modo gas */
 const WHEEL_THROTTLE_STEP = 0.05
+/** aerofrenos por muesca de la rueda (sin motor): fuera del todo en diez */
+const WHEEL_AIRBRAKE_STEP = 0.1
 /** gas por segundo con un gatillo o botón del mando a fondo */
 const PAD_THROTTLE_RATE = 0.6
 /** compensador por segundo */
@@ -53,7 +55,10 @@ export class Input {
   private brakeLever = -1
   // ratón
   mouseStick = false
-  /** con el ratón como palanca, la rueda mueve el gas en vez del zoom (botón central alterna) */
+  /**
+   * con el ratón como palanca, la rueda mueve el gas en vez del zoom (botón central alterna); en un
+   * aparato sin motor, los aerofrenos (`leverIsAirbrake`)
+   */
   wheelThrottle = false
   /** posición de la palanca de ratón (−1…1 por eje); normalmente = cursor */
   private mouseX = 0
@@ -196,10 +201,12 @@ export class Input {
       (e) => {
         e.preventDefault()
         if (this.wheelIsThrottle) {
-          // rueda hacia delante = más gas; 5 % por muesca (≈100 px), proporcional en touchpad
+          // rueda hacia delante = más gas; 5 % por muesca (≈100 px), proporcional en touchpad. Sin motor
+          // (un planeador) lleva los aerofrenos como la palanca: hacia atrás = fuera
           const px = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 800 : 1)
           const notches = Math.max(-1, Math.min(1, px / 100))
-          this.throttle = Math.max(0, Math.min(1, this.throttle - notches * WHEEL_THROTTLE_STEP))
+          if (this.leverIsAirbrake) this.airbrake = Math.max(0, Math.min(1, this.airbrake + notches * WHEEL_AIRBRAKE_STEP))
+          else this.throttle = Math.max(0, Math.min(1, this.throttle - notches * WHEEL_THROTTLE_STEP))
         } else this.wheel += Math.sign(e.deltaY)
       },
       { passive: false },

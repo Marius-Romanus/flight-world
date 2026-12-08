@@ -701,9 +701,11 @@ const HEAD = { rel: 0, kt: 5 }
 const calmAir = (s: Settings, ex: boolean) => {
   if (ex) s.terrainWind = false
 }
+/** (los lanzamientos de los ejercicios los vuela el alumno: sin el piloto automático del modo fácil) */
 const winchLaunch = (s: Settings, ex: boolean) => {
   calmAir(s, ex)
   s.launch = 'winch'
+  s.launchMode = 'normal'
   s.winchCable = 1000
 }
 
@@ -757,6 +759,7 @@ export const GLIDER_EXERCISES: ExerciseDef[] = [
     prepare: (s, ex) => {
       calmAir(s, ex)
       s.launch = 'aerotow'
+      s.launchMode = 'normal'
       s.towHeight = TOW.height
     },
     start: lineUp,

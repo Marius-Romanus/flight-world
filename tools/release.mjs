@@ -18,7 +18,8 @@
 // en src-tauri, hace el commit con todo lo pendiente, crea la etiqueta vX.Y.Z y la sube a GitHub
 // (a este repositorio, flight-world, que es el del código). Después lanza en el repositorio de cada
 // juego su flujo «Publicar versión», que con .github/workflows/build-edition.yml compila el instalador
-// de Windows y los paquetes de Linux y publica la release en la página de ese juego (~10-15 min).
+// de Windows, la app de Mac y los paquetes de Linux y publica la release en la página de ese juego
+// (~10-20 min).
 
 import { execFileSync, execSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -252,7 +253,7 @@ for (const game of GAMES) {
 
 const actions = `https://github.com/${GAMES[0].repo}/actions`
 console.log(`
-✔ ¡Versión ${next} enviada!${pending ? '' : ' GitHub está preparando los instaladores de Windows y Linux (unos 15 minutos).'}
+✔ ¡Versión ${next} enviada!${pending ? '' : ' GitHub está preparando los instaladores de Windows, Mac y Linux (unos 20 minutos).'}
 ${GAMES.map((g) => `    ${g.name} · cómo va:            https://github.com/${g.repo}/actions\n    ${g.name} · cuando esté lista:  https://github.com/${g.repo}/releases/tag/${tag}`).join('\n')}
   Los que ya lo tengan instalado verán el aviso de actualización la próxima vez que abran el juego.
 `)

@@ -629,6 +629,14 @@ def lever(static, base, tip, knob_mat, r=0.016):
     static.sphere(tip, r, knob_mat, seg=14, rings=8)
 
 
+def lever_node(name, base, tip, knob_mat, r=0.016):
+    """A lever as a node of its own, origin on its pivot: the sim moves it (controls.anim) and the pilot's
+    hand goes to it and holds it (src/core/aircraft/crew)."""
+    mb = MB(name)
+    lever(mb, base, tip, knob_mat, r)
+    return mb.finish(origin=base, sharp_angle=40)
+
+
 def eye_of(hip, back_deg):
     b = math.radians(back_deg)
     u = V(-math.sin(b), 0, math.cos(b))
@@ -737,14 +745,28 @@ def build_controls(pod, canopy):
         zb = bottom(pc.x) + 0.01
         ctrl.box(V(pc.x + 0.06, pc.y, (pc.z + zb) * 0.5), (0.02, 0.06, max(0.02, pc.z - zb)), 'Metal_Frame',
                  bevel=0.002, segs=1)
-    # levers on the left wall: airbrakes (blue), trim (green); tow release (yellow) under each panel
-    for X, zb in ((1.80, 0.0), (0.86, 0.02)):
+    # levers on the left wall: airbrakes (blue), trim (green) and tow release (yellow)
+    # (the front pilot's are nodes that move: airbrakes pulled back to open, trim back = nose up, release pulled)
+    for i, (X, zb) in enumerate(((1.80, 0.0), (0.86, 0.02))):
         y = hull_y(X, zb - 0.12) - 0.045
-        lever(ctrl, V(X - 0.06, y, zb - 0.10), V(X, y - 0.01, zb + 0.03), 'Knob_Blue')
-        lever(ctrl, V(X + 0.10, y + 0.005, zb - 0.12), V(X + 0.13, y - 0.005, zb - 0.03), 'Knob_Green', r=0.012)
+        ab = (V(X - 0.06, y, zb - 0.10), V(X, y - 0.01, zb + 0.03))
+        tr = (V(X + 0.10, y + 0.005, zb - 0.12), V(X + 0.13, y - 0.005, zb - 0.03))
+        if i == 0:
+            controls.anim(lever_node('airbrake_lever', *ab, 'Knob_Blue'), dict(src='airbrake', axis=(0, 1, 0), angle=-55))
+            controls.anim(lever_node('trim_lever', *tr, 'Knob_Green', r=0.012), dict(src='trim', axis=(0, 1, 0), angle=-16))
+        else:
+            lever(ctrl, *ab, 'Knob_Blue')
+            lever(ctrl, *tr, 'Knob_Green', r=0.012)
         ctrl.box(V(X + 0.06, y + 0.03, zb - 0.08), (0.30, 0.02, 0.05), 'Panel', bevel=0.006, segs=1)
-    for p in (V(2.25, hull_y(2.25, 0.05) - 0.06, 0.05), V(0.92, hull_y(0.92, 0.0) - 0.06, 0.0)):
-        lever(ctrl, p + V(0.04, 0, 0.0), p, 'Knob_Yellow', r=0.014)
+    # (the front one sits on the left wall above the knee, where the strapped-in pilot reaches it: under the
+    # panel it is some 88 cm from the shoulder, and Schleicher's own technical notes relocate that handle)
+    for i, p in enumerate((V(2.00, hull_y(2.00, 0.14) - 0.055, 0.14), V(0.92, hull_y(0.92, 0.0) - 0.06, 0.0))):
+        if i == 0:
+            controls.anim(lever_node('release_knob', p + V(0.04, 0, 0.0), p, 'Knob_Yellow', r=0.014),
+                          dict(src='release', move=(-0.05, 0, 0)))
+            ctrl.box(p + V(0.05, 0.03, 0.0), (0.03, 0.07, 0.03), 'Panel', bevel=0.006, segs=1)
+        else:
+            lever(ctrl, p + V(0.04, 0, 0.0), p, 'Knob_Yellow', r=0.014)
     F1 = build_front_panel(ctrl, pod, canopy, eye)
     F2 = build_rear_panel(ctrl, pod, canopy, eye_r)
     RP.leg_section(F1)

@@ -43,6 +43,9 @@ interface Snap {
   th: number
   wb: number
   ab: number
+  fl: number
+  fa: number
+  gp: number
   g: boolean
   ag: number
 }
@@ -68,6 +71,10 @@ export class RemotePose implements AircraftPose {
   onGround = false
   /** altura del CG sobre el suelo que ve el otro piloto (m) */
   agl = 0
+  /** tren (1 abajo … 0 recogido) y grados de flap y de alerones caídos, en los aparatos que los llevan */
+  gearPos = 1
+  flapDeg = 0
+  flaperonDeg = 0
 }
 
 const _p = new Vector3()
@@ -239,6 +246,9 @@ export class RemoteAircraft {
       th: num(m.th),
       wb: num(m.wb),
       ab: num(m.ab),
+      fl: num(m.fl),
+      fa: num(m.fa),
+      gp: typeof m.gp === 'number' && Number.isFinite(m.gp) ? Math.min(1, Math.max(0, m.gp)) : 1,
       g: m.g === 1,
       ag: num(m.ag),
     })
@@ -299,6 +309,9 @@ export class RemoteAircraft {
     this.ctl.throttle = lerp(a.th, b.th)
     this.ctl.wheelBrake = lerp(a.wb, b.wb)
     this.ctl.airbrake = lerp(a.ab, b.ab)
+    out.flapDeg = lerp(a.fl, b.fl)
+    out.flaperonDeg = lerp(a.fa, b.fa)
+    out.gearPos = lerp(a.gp, b.gp)
     return true
   }
 

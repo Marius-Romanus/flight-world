@@ -1,13 +1,14 @@
-// App de escritorio de Autogiro (Tauri 2, Windows y Linux).
+// App de escritorio de Autogiro (Tauri 2, Windows, Mac y Linux).
 //
 // Arranca dentro un servidor local que hace lo mismo que `npm run server` (el juego
 // compilado de dist/ + las salas multijugador en /mp, ver server.rs y rooms.rs) y abre
-// http://localhost:<puerto>/ en una ventana WebView2 (el motor de Edge) en Windows o
-// WebKitGTK en Linux. Así el juego funciona igual que en el navegador y el que lo instala
+// http://localhost:<puerto>/ en una ventana WebView2 (el motor de Edge) en Windows, WKWebView
+// (el de Safari) en Mac o WebKitGTK en Linux. Así el juego funciona igual que en el navegador y el que lo instala
 // ya tiene servidor de partidas para sus amigos (misma wifi o túnel), sin instalar Node.
 //
 //   npm run app:build   → en Windows src-tauri/target/release/bundle/nsis/Autogiro_<versión>_x64-setup.exe;
-//                         en Linux bundle/appimage, bundle/deb y bundle/rpm (tauri.linux.conf.json)
+//                         en Linux bundle/appimage, bundle/deb y bundle/rpm (tauri.linux.conf.json);
+//                         en Mac bundle/macos y bundle/dmg (tauri.macos.conf.json, Info.plist)
 //   npm run release     → nueva versión publicada en GitHub (tools/release.mjs + .github/workflows/release.yml)
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]

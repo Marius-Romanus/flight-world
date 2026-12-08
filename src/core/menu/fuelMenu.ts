@@ -1,8 +1,8 @@
-// Menú: combustible con el que se sale (pestaña Aparato) y fallos de motor (pestaña Escuela)
-// (sim/fuel.ts, sim/powerplant.ts). Las filas se crean aquí con el estilo del resto del menú: el
-// deslizador del combustible va debajo de «Con flotadores» (con litros, kilos, autonomía y aviso si
-// se pasa del peso máximo); los botones Ninguno / Simulacro / Reales (un <select> oculto, como la
-// calidad gráfica) y el interruptor «Cuando menos te lo esperes», en #failBox de la Escuela.
+// Menú: combustible con el que se sale y fallos de motor, en el panel de opciones del aparato
+// (#acOpts, pestaña Aparato; sim/fuel.ts, sim/powerplant.ts). Las filas se crean aquí con el estilo
+// del resto del menú: el deslizador del combustible va debajo de «Con flotadores» (con litros, kilos,
+// autonomía y aviso si se pasa del peso máximo); los botones Ninguno / Simulacro / Reales (un <select>
+// oculto, como la calidad gráfica) y el interruptor «Cuando menos te lo esperes», en #failBox, al final.
 
 import { applyI18n, t } from '../i18n.ts'
 import type { Settings } from '../config.ts'

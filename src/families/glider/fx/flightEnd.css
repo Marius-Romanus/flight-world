@@ -1,0 +1,57 @@
+/* Fin del vuelo de un planeador (FlightEnd.ts): una tarjeta arriba, en el centro, que deja ver el velero
+   parado. Mismo estilo que la del accidente (src/core/style.css), con el borde amarillo de los avisos. */
+#glider-end {
+  position: fixed;
+  left: 50%;
+  top: 11%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 32px));
+  border-left: 3px solid var(--accent);
+  z-index: 35;
+}
+
+#glider-end h2 {
+  margin: 10px 0 8px;
+  font: 700 34px/1.05 var(--font-cond);
+  text-transform: uppercase;
+}
+
+#glider-end ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  font: 600 16px/1.3 var(--font-cond);
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+#glider-end ul b {
+  color: #fff;
+  font-weight: 700;
+}
+
+#glider-end p {
+  margin: 0 0 6px;
+  color: rgba(255, 255, 255, 0.85);
+  line-height: 1.45;
+  font-size: 14.5px;
+}
+
+#glider-end .ge-note {
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 13.5px;
+}
+
+#glider-end .row {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+#glider-end .ge-key {
+  margin-left: auto;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 12.5px;
+}

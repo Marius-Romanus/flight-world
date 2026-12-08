@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Lo que Tauri añade al Info.plist de la app de Mac (solo macOS; ver tauri.macos.conf.json).
+  - Idiomas de la app: sin ellos WKWebView da a la página navigator.language = inglés aunque el Mac
+    esté en otro idioma. Los avisos de permisos traducidos están en macos/<idioma>.lproj.
+  - Micrófono: la radio de voz del multijugador (sin esta frase macOS cierra la app al pedirlo).
+  - Red local: unirse a la sala de un amigo de la misma wifi (http://192.168.x.x:47800).
+  - App Transport Security: la página es http://localhost (el servidor de la app, server.rs) y
+    carga mapas y teselas de muchos sitios; así funciona igual que en Windows y Linux.
+-->
+<plist version="1.0">
+<dict>
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>es</string>
+    <string>en</string>
+    <string>pt</string>
+    <string>it</string>
+    <string>fr</string>
+    <string>de</string>
+  </array>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Autogiro uses the microphone only for the multiplayer voice radio, while you hold the push-to-talk key.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Autogiro connects to your local network to play with friends on the same wifi.</string>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsArbitraryLoadsInWebContent</key>
+    <true/>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
+</dict>
+</plist>

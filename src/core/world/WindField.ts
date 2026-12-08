@@ -17,10 +17,10 @@
 
 import { Vector3 } from 'three'
 import type { LocalAir } from '../sim/atmosphere.ts'
-import { heatSinceSunrise, sinSolarElevation, solveBoundaryLayer, SURFACES, type BoundaryLayer } from '../sim/wind/boundaryLayer.ts'
+import { heatSinceSunrise, sinSolarElevation, slopeHeat, solveBoundaryLayer, sunDirection, SURFACES, type BoundaryLayer, type SunDir } from '../sim/wind/boundaryLayer.ts'
 import { LocalWind, newWindSample, type SurfacePoint, type WindSample } from '../sim/wind/LocalWind.ts'
 import { buildRelief, groundAt, type ReliefGrid } from '../sim/wind/relief.ts'
-import { thermalField } from '../sim/wind/thermals.ts'
+import { allenProfile, listThermals, rainGate, THERMAL_RMAX, thermalField, thermalHeat, type ThermalField, type ThermalInfo } from '../sim/wind/thermals.ts'
 import type { ObstacleGrid } from '../sim/wind/wakes.ts'
 import { TerrariumHeightSource } from './HeightSource.ts'
 import type { World } from './World.ts'
@@ -44,6 +44,21 @@ export interface WindConditions {
    * aire seco suben más y son más fuertes). Si falta o es null, la del cielo.
    */
   cloudBaseAgl?: number | null
+  /** precipitación del día (mm/h de agua): con lluvia no hay térmicas (thermals.rainGate) */
+  precip?: number
+}
+
+/** Una térmica vista desde el mundo (WindField.thermalsNear): para dibujarla y para las aves. */
+export interface ThermalView extends ThermalInfo {
+  /** pie del eje (mundo) y su suelo: ahí empieza la térmica */
+  wx: number
+  wz: number
+  groundY: number
+  /** lo que calienta su suelo (1 = campo abierto, 0 = agua) */
+  q: number
+  /** marco local (m al este y al norte de la salida) */
+  e: number
+  n: number
 }
 
 /** fracción de cielo cubierto y base de las nubes sobre el suelo (m) de cada cielo (Graphics.setClouds) */
@@ -117,6 +132,12 @@ export class WindField {
   private sfClock = 0
   private sfAt = new Float32Array(SF_N * SF_N)
   private readonly sfPoint: SurfacePoint = { z0: SURFACES.field.z0, heat: 1, water: false }
+  // sol sobre las laderas: lo que calienta cada celda respecto al llano, de la tanda `sunGen`
+  private sfSun = new Float32Array(SF_N * SF_N)
+  private sfSunGen = new Uint32Array(SF_N * SF_N)
+  private sunGen = 1
+  private readonly sun: SunDir = { e: 0, n: 0, up: 0 }
+  private sunCloud = 0
   // obstáculos
   private ob: ObstacleGrid | null = null
   private obNext: ObstacleGrid | null = null
@@ -177,6 +198,7 @@ export class WindField {
       k.token++
     }
     this.sfState.fill(0)
+    this.sfSunGen.fill(0)
     this.sfE0 = this.sfN0 = NaN
     this.ob = this.obNext = null
     this.obAge = 1e9
@@ -209,7 +231,14 @@ export class WindField {
       this.wind = new LocalWind(this.bl)
       this.wind.site.surface = this.surfaceFn
     } else this.wind.bl = this.bl
-    this.wind.site.thermals = thermalField(this.bl, c.dayOfYear)
+    const tf = thermalField(this.bl, c.dayOfYear)
+    // la lluvia las apaga
+    if (tf) tf.gate *= rainGate(c.precip ?? 0)
+    this.wind.site.thermals = tf && tf.gate > 0 ? tf : null
+    // el sol de ahora, para las laderas (las celdas de suelo se rehacen al pedirlas)
+    sunDirection(this.lat0, this.lon0, c.dayOfYear, utc, this.sun)
+    this.sunCloud = sky.cover
+    this.sunGen++
     this.blAt = simMs
   }
 
@@ -232,7 +261,31 @@ export class WindField {
     p.z0 = this.sfZ0[q]
     p.heat = this.sfHeat[q]
     p.water = p.heat === 0
+    if (!p.water) {
+      if (this.sfSunGen[q] !== this.sunGen) {
+        this.sfSun[q] = this.sunOnSlope(this.sfE0 + (i + 0.5) * SF_CELL, this.sfN0 + (j + 0.5) * SF_CELL)
+        this.sfSunGen[q] = this.sunGen
+      }
+      p.heat *= this.sfSun[q]
+    }
     return p
+  }
+
+  /**
+   * Lo que calienta el sol una ladera respecto al llano (boundaryLayer.slopeHeat), con la pendiente del
+   * relieve de 100 m (o el de 400 m donde aún no hay otro; sin relieve, como el llano).
+   */
+  private sunOnSlope(e: number, n: number): number {
+    const site = this.wind?.site
+    if (!site || this.sun.up <= 0.03) return 1
+    for (const g of [site.fine, site.coarse]) {
+      if (!g) continue
+      const d = g.dx
+      const ge = (groundAt(g, e + d, n) - groundAt(g, e - d, n)) / (2 * d)
+      const gn = (groundAt(g, e, n + d) - groundAt(g, e, n - d)) / (2 * d)
+      if (ge === ge && gn === gn) return slopeHeat(this.sun, ge, gn, this.sunCloud, this.tempC + 273.15)
+    }
+    return 1
   }
 
   /** Clasifica una celda de suelo: agua, campo, arbolado o edificado (clases de Davenport-Wieringa). */
@@ -377,6 +430,8 @@ export class WindField {
       c.ready = f.ready = null
       site.coarse = c.grid
       site.fine = f.grid
+      // (relieve nuevo: las pendientes de las laderas cambian)
+      this.sunGen++
       this.fade = hadAny ? 0 : 0.0001
     }
     if (this.fade < 1) {
@@ -468,6 +523,7 @@ export class WindField {
       this.sfE0 = Math.round(e / SF_CELL) * SF_CELL - sh
       this.sfN0 = Math.round(n / SF_CELL) * SF_CELL - sh
       this.sfState.fill(0)
+      this.sfSunGen.fill(0)
     }
     this.stepRelief(dt, e, n)
     this.stepObstacles(dt, e, n, agl)
@@ -542,6 +598,125 @@ export class WindField {
     return this.sampleEN((geo.lon - this.lon0) * this.mE, (geo.lat - this.lat0) * M_LAT, agl, geo.lat, simMs, _tmp)
   }
 
+  /** Campo de térmicas vigente (null: no hay convección o el viento del terreno está apagado). */
+  get thermals(): ThermalField | null {
+    return this.cond?.enabled && this.wind ? this.wind.site.thermals : null
+  }
+
+  /**
+   * Las térmicas vivas a menos de `radius` (m) de `pos` (mundo) en el instante `simMs`, con el pie de su
+   * eje en el mundo y lo que calienta su suelo: las mismas que mueven el aire (sampleThermals). Para quien
+   * las dibuja o las busca (aves, ayuda de aprendiz); no cambian el aire. Devuelve cuántas ha escrito.
+   * El suelo del pie es el del relieve de 100 m (unas decenas de metros de error: para dibujar, basta).
+   */
+  thermalsNear(pos: Vector3, radius: number, simMs: number, out: ThermalView[], max = 64): number {
+    const tf = this.thermals
+    const w = this.world
+    if (!tf || !w) return 0
+    const geo = w.frame.worldToGeo(pos)
+    const band = 2 * Math.floor(geo.lat / 2) + 1
+    const kE = 111320 * Math.cos(band * DEG)
+    const gx = geo.lon * kE
+    const gy = geo.lat * M_LAT
+    const n = listThermals(tf, gx, gy, radius, simMs / 1000, _list, max)
+    const site = this.wind!.site
+    // altura elipsoidal del suelo = relieve + lo que separa las dos bajo el punto pedido
+    const hRel = (e: number, nn: number): number => {
+      let h = site.fine ? groundAt(site.fine, e, nn) : NaN
+      if (!(h === h) && site.coarse) h = groundAt(site.coarse, e, nn)
+      return h
+    }
+    const pe = (geo.lon - this.lon0) * this.mE
+    const pn = (geo.lat - this.lat0) * M_LAT
+    const g0 = w.sampleGround(pos.x, pos.z, pos.y, _gs) ? w.frame.worldToGeo(_v.set(pos.x, _gs.y, pos.z)).h : geo.h
+    const r0 = hRel(pe, pn)
+    const offset = r0 === r0 ? g0 - r0 : 0
+    let k = 0
+    for (let a = 0; a < n; a++) {
+      const th = _list[a]
+      const lat = th.y / M_LAT
+      const lon = th.x / kE
+      const e = (lon - this.lon0) * this.mE
+      const nn = (lat - this.lat0) * M_LAT
+      // lo que calienta el suelo bajo la térmica (la misma cuenta que el aire, con el radio a media capa)
+      let q = 1
+      if (this.wind!.site.surface) {
+        const sf = this.surfaceFn
+        const r2 = Math.min(THERMAL_RMAX, allenProfile(tf.zi, tf.wstar, 0.5 * tf.zi).r2 * th.rk)
+        q = thermalHeat((dx, dy) => sf(e + dx, nn + dy).heat, 0, 0, r2)
+      }
+      if (q <= 0) continue
+      const hr = hRel(e, nn)
+      const h = hr === hr ? hr + offset : g0
+      w.frame.geoToWorld(lat, lon, h, _v)
+      const o = out[k] ?? (out[k] = { x: 0, y: 0, strength: 0, rk: 1, frac: 0, period: 1, id: 0, wx: 0, wz: 0, groundY: 0, q: 1, e: 0, n: 0 })
+      o.x = th.x
+      o.y = th.y
+      o.strength = th.strength
+      o.rk = th.rk
+      o.frac = th.frac
+      o.period = th.period
+      o.id = th.id
+      o.wx = _v.x
+      o.wz = _v.z
+      o.groundY = _v.y
+      o.q = q
+      o.e = e
+      o.n = nn
+      k++
+    }
+    return k
+  }
+
+  /**
+   * Línea de corriente desde `pos` (mundo): sigue el viento medio del modelo (relieve, térmicas, capa
+   * límite) en pasos de `ds` metros, a lo sumo `steps`. Escribe por punto x, y, z (mundo), la velocidad
+   * vertical del aire y la de la ladera (m/s): 5 números. Devuelve cuántos puntos. El suelo es el del
+   * relieve de 100 m (la línea no baja de 5 m sobre él). Para la ayuda de aprendiz; no cambia el aire.
+   */
+  traceStream(pos: Vector3, simMs: number, steps: number, ds: number, out: Float32Array): number {
+    const w = this.world
+    if (!w || !this.wind || !this.cond?.enabled) return 0
+    const site = this.wind.site
+    const hRel = (e: number, nn: number): number => {
+      let h = site.fine ? groundAt(site.fine, e, nn) : NaN
+      if (!(h === h) && site.coarse) h = groundAt(site.coarse, e, nn)
+      return h
+    }
+    const geo = w.frame.worldToGeo(pos)
+    let e = (geo.lon - this.lon0) * this.mE
+    let n = (geo.lat - this.lat0) * M_LAT
+    const g0 = w.sampleGround(pos.x, pos.z, pos.y, _gs) ? w.frame.worldToGeo(_v.set(pos.x, _gs.y, pos.z)).h : NaN
+    const r0 = hRel(e, n)
+    if (!(r0 === r0) || !(g0 === g0)) return 0
+    const offset = g0 - r0
+    let h = geo.h - offset
+    let k = 0
+    for (; k < steps; k++) {
+      const gr = hRel(e, n)
+      if (!(gr === gr)) break
+      if (h < gr + 5) h = gr + 5
+      const s = this.sampleEN(e, n, h - gr, this.lat0 + n / M_LAT, simMs, _tmp)
+      w.frame.geoToWorld(this.lat0 + n / M_LAT, this.lon0 + e / this.mE, h + offset, _v)
+      const o = k * 5
+      out[o] = _v.x
+      out[o + 1] = _v.y
+      out[o + 2] = _v.z
+      out[o + 3] = s.up
+      out[o + 4] = s.lift
+      const sp = Math.hypot(s.e, s.n, s.up)
+      if (sp < 0.5) {
+        k++
+        break
+      }
+      const dt = ds / sp
+      e += s.e * dt
+      n += s.n * dt
+      h += s.up * dt
+    }
+    return k
+  }
+
   /** Estado para la telemetría (F3). */
   describe(): string {
     const L = this.last
@@ -560,3 +735,6 @@ export class WindField {
   }
 }
 const _tmp = newWindSample()
+const _list: ThermalInfo[] = []
+const _v = new Vector3()
+const _gs = { y: 0, normal: new Vector3() }

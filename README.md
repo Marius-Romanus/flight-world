@@ -13,7 +13,7 @@ el planeta en 3D, el tiempo, el tráfico, el multijugador y los gráficos; cada 
 sus peculiaridades, y todos se ven entre sí en los aeródromos y en el multijugador.
 
 <p align="center">
-  <a href="https://github.com/Marius-Romanus/autogiro"><img src="docs/img/juego-autogiro.png" width="49%" alt="Autogiro: 21 autogiros, Windows y Linux, gratis. Ir a su página para descargarlo" /></a>
+  <a href="https://github.com/Marius-Romanus/autogiro"><img src="docs/img/juego-autogiro.png" width="49%" alt="Autogiro: 21 autogiros, Windows, Mac y Linux, gratis. Ir a su página para descargarlo" /></a>
   <a href="src/families/glider"><img src="docs/img/juego-planeador.png" width="49%" alt="Planeador: ASK 21, torno y remolque, térmicas. En desarrollo" /></a>
 </p>
 
@@ -61,7 +61,7 @@ the weather, the traffic, the multiplayer and the graphics; each one adds its ow
 features, and they all see each other at the airfields and in multiplayer.
 
 <p align="center">
-  <a href="https://github.com/Marius-Romanus/autogiro"><img src="docs/img/juego-autogiro-en.png" width="49%" alt="Autogiro (gyroplanes): 21 gyroplanes, Windows and Linux, free. Go to its page to download it" /></a>
+  <a href="https://github.com/Marius-Romanus/autogiro"><img src="docs/img/juego-autogiro-en.png" width="49%" alt="Autogiro (gyroplanes): 21 gyroplanes, Windows, Mac and Linux, free. Go to its page to download it" /></a>
   <a href="src/families/glider"><img src="docs/img/juego-planeador-en.png" width="49%" alt="Planeador (gliders): ASK 21, winch and aerotow, thermals. In development" /></a>
 </p>
 

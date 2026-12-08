@@ -114,22 +114,12 @@
             <div class="pane-head"><span class="m-kicker" data-i18n="menu.step1">Paso 1 de 4</span><h2 data-i18n="menu.pickAircraft">Elige el aparato</h2></div>
             <select id="aircraft" class="m-src" aria-hidden="true" tabindex="-1"></select>
             <div id="acCards" class="ac-cards" data-for="aircraft"></div>
-            <!-- colores de catálogo del fabricante (src/core/aircraft/liveries.ts): solo en los aparatos que los tienen -->
-            <div class="m-row m-livery" id="liveryRow" hidden>
-              <span><b data-i18n="menu.liveryT">Color</b><small id="liveryNote"></small></span>
-              <div id="liverySwatches" class="lv-swatches"></div>
-            </div>
-            <label class="m-row">
-              <span><b data-i18n="menu.passengerT">Con pasajero</b><small id="passengerNote"></small></span>
-              <span class="m-sw"><input id="passenger" type="checkbox" /><i></i></span>
-            </label>
-            <!-- solo en los aparatos que han volado con flotadores (src/families/gyro/sim/floatKit.ts); el Wilford los lleva de serie -->
-            <label class="m-row" id="floatsRow" hidden>
-              <span><b data-i18n="menu.floatsT">Con flotadores</b><small id="floatsNote"></small></span>
-              <span class="m-sw"><input id="floats" type="checkbox" /><i></i></span>
-            </label>
-            <!-- opciones propias de la familia del aparato elegido (src/core/family.ts, `Family.menu`): el lanzamiento de un planeador -->
-            <div id="familySlot" class="m-family" hidden></div>
+            <!-- un solo botón bajo las tarjetas, con el resumen de lo elegido: abre #acOpts hacia el centro
+                 (así la lista de aparatos tiene siempre el mismo sitio, tenga el aparato las opciones que tenga) -->
+            <button type="button" id="acOptsBtn" class="ao-btn" aria-expanded="false" aria-controls="acOpts">
+              <span class="ao-txt"><b data-i18n="menu.acOptsT">Opciones del aparato</b><small id="acOptsSum"></small></span>
+              <span class="ao-chev" aria-hidden="true"></span>
+            </button>
           </section>
 
           <!-- 2 · salida: del mapa del mundo o un lugar emblemático (src/core/menu/locationSelect.ts) -->
@@ -321,6 +311,10 @@
                 <span class="m-sw"><input id="traffic" type="checkbox" /><i></i></span>
               </label>
               <label class="m-row">
+                <span><b data-i18n="menu.birdsT">Aves</b><small data-i18n="menu.birdsD">Buitres, águilas, milanos y cigüeñas que giran en las térmicas y recorren las laderas: donde ellas suben, sube el aire. Las de cada región, de día y sin lluvia</small></span>
+                <span class="m-sw"><input id="birds" type="checkbox" /><i></i></span>
+              </label>
+              <label class="m-row">
                 <span><b data-i18n="menu.airTrafficT">Tráfico aéreo</b><small data-i18n="menu.airTrafficD">Otros autogiros en los aeródromos: ruedan, despegan, hacen circuitos y avisan por radio. De día y con buen tiempo; no en las salas ni en la escuela</small></span>
                 <span class="m-sw"><input id="airTraffic" type="checkbox" /><i></i></span>
               </label>
@@ -372,8 +366,6 @@
           <!-- 5 · escuela: ejercicios con nota y progreso; la pinta src/core/school/schoolMenu.ts en #school-slot -->
           <section class="m-pane" data-pane="escuela">
             <div class="pane-head"><span class="m-kicker" data-i18n="school.kicker">Como en el curso</span><h2 data-i18n="school.title">Escuela de vuelo</h2></div>
-            <!-- fallos de motor del vuelo libre (src/core/menu/fuelMenu.ts): los ejercicios ponen los suyos -->
-            <div id="failBox" class="fail-box"></div>
             <div id="school-slot"></div>
           </section>
 
@@ -383,6 +375,37 @@
             <div id="mp-slot"></div>
           </section>
         </div>
+
+        <!-- opciones del aparato elegido: salen del botón de la pestaña Aparato hacia el centro (menuUi.ts) -->
+        <section id="acOpts" class="ac-opts" role="dialog" aria-labelledby="acOptsName" tabindex="-1" hidden>
+          <div class="ao-head">
+            <div><span class="m-kicker" data-i18n="menu.acOptsT">Opciones del aparato</span><h3 id="acOptsName"></h3></div>
+            <button type="button" class="ao-close" id="acOptsClose" title="Cerrar" aria-label="Cerrar" data-i18n-attr="title:common.close;aria-label:common.close">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
+          </div>
+          <div class="ao-body">
+            <!-- colores de catálogo del fabricante (src/core/aircraft/liveries.ts): solo en los aparatos que los tienen -->
+            <div class="m-row m-livery" id="liveryRow" hidden>
+              <span><b data-i18n="menu.liveryT">Color</b><small id="liveryNote"></small></span>
+              <div id="liverySwatches" class="lv-swatches"></div>
+            </div>
+            <label class="m-row">
+              <span><b data-i18n="menu.passengerT">Con pasajero</b><small id="passengerNote"></small></span>
+              <span class="m-sw"><input id="passenger" type="checkbox" /><i></i></span>
+            </label>
+            <!-- solo en los aparatos que han volado con flotadores (src/families/gyro/sim/floatKit.ts); el Wilford los lleva de serie -->
+            <label class="m-row" id="floatsRow" hidden>
+              <span><b data-i18n="menu.floatsT">Con flotadores</b><small id="floatsNote"></small></span>
+              <span class="m-sw"><input id="floats" type="checkbox" /><i></i></span>
+            </label>
+            <!-- (aquí pone fuelMenu.ts el combustible con el que se sale) -->
+            <!-- opciones propias de la familia del aparato elegido (src/core/family.ts, `Family.menu`): el lanzamiento de un planeador -->
+            <div id="familySlot" class="m-family" hidden></div>
+            <!-- fallos de motor del vuelo libre (src/core/menu/fuelMenu.ts): los ejercicios de la escuela ponen los suyos -->
+            <div id="failBox" class="fail-box"></div>
+          </div>
+        </section>
 
         <!-- centro libre: el aparato en la escena y, en la pestaña Aparato, su ficha -->
         <div class="m-stage">

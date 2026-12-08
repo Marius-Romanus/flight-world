@@ -40,6 +40,8 @@ export class WeatherSystem {
   /** agarre de las ruedas respecto al asfalto seco (1 = seco): `Environment.grip` */
   grip = 1
   surface: 'dry' | 'wet' | 'snow' = 'dry'
+  /** lluvia que cae sobre el aparato (mm/h de agua líquida; 0 con nieve o por encima de la base): `Environment.rain` */
+  rain = 0
   readonly glass = new GlassRain()
   readonly rainSound = new RainSound()
   private readonly gfx: Graphics
@@ -100,6 +102,12 @@ export class WeatherSystem {
     const lapse = (h: number) => this.oatC - 0.0065 * (h - this.ground)
     this.surface = !raining ? 'dry' : snowFraction(lapse(f.acH)) > 0.5 ? 'snow' : 'wet'
     this.grip = SURFACE_GRIP[this.surface]
+    // --- lluvia sobre el aparato: la que cae bajo la base de las nubes, mientras no sea nieve ---
+    if (raining) {
+      const rel = f.acH - this.ground
+      const under = 1 - Math.min(1, Math.max(0, (rel - this.baseAgl) / 300))
+      this.rain = st.rate * under * (1 - snowFraction(lapse(f.acH)))
+    } else this.rain = 0
 
     // --- lo que cae alrededor de la cámara ---
     let amount = 0

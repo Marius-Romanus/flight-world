@@ -784,6 +784,12 @@ export class Multiplayer {
       wb: r(app.ctl.wheelBrake, 100),
     }
     if (ac.airbrake !== undefined) msg.ab = r(ac.airbrake, 100)
+    // (con los flaps en neutro no se manda nada: quien lo recibe pone cero)
+    if (ac.flapDeg || ac.flaperonDeg) {
+      msg.fl = r(ac.flapDeg ?? 0, 10)
+      msg.fa = r(ac.flaperonDeg ?? 0, 10)
+    }
+    if (ac.gearPos < 1) msg.gp = r(ac.gearPos, 100)
     this.send(msg)
   }
 

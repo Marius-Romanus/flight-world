@@ -37,10 +37,22 @@ export function parseArgs(): { af: GliderAirframe; tune: Record<string, number>;
   return { af, tune, want: (s) => sections.size === 0 || sections.has(s), verbose }
 }
 
-/** Planeador con la masa pedida (kg): el piloto solo o los dos, y el resto como lastre en el centro de gravedad. */
+/**
+ * Planeador con la masa pedida (kg): el piloto solo o los dos (`dual`), y el resto como lastre en el
+ * centro de gravedad. En un velero con lastre de agua, `dual` es «con agua»: lo que falta hasta la
+ * masa pedida va en los depósitos de las alas (lo que quepa).
+ */
 export function make(af: GliderAirframe, tune: Record<string, number>, massKg?: number, dual = false): Glider {
   const ac = new Glider(af)
   ac.setLoad(dual)
+  // un velero que no llega a la masa pedida (las del banco del lanzamiento son las del ASK 21) vuela con
+  // la suya: el piloto solo o, en el caso «con dos», con el agua que quepa hasta su masa máxima
+  if (massKg !== undefined && massKg > af.mtow) {
+    if (!overMtowTold.has(massKg)) console.log(`       (${af.id}: ${massKg} kg pasan de su masa máxima; vuela con ${dual ? af.mtow : Math.round(ac.mass)} kg${dual && af.water ? ', con agua' : ''})`)
+    overMtowTold.add(massKg)
+    massKg = dual ? af.mtow : undefined
+  }
+  if (dual && af.water && massKg !== undefined) ac.setWater(massKg - ac.mass)
   for (const [k, v] of Object.entries(tune)) {
     if (k in ac.tune) (ac.tune as Record<string, number>)[k] = v
     else throw new Error(`clave desconocida: ${k} (${Object.keys(ac.tune).join(', ')})`)
@@ -49,6 +61,7 @@ export function make(af: GliderAirframe, tune: Record<string, number>, massKg?: 
   return ac
 }
 
+const overMtowTold = new Set<number>()
 const _e = new Vector3()
 
 /** Actitud: cabeceo, alabeo (+ a la derecha) y rumbo (rad). */
@@ -72,6 +85,12 @@ export interface PilotTarget {
   airbrake?: number
   /** pedales fijos; si falta, el piloto centra la bola */
   yaw?: number
+  /** cede la palanca en cuanto parte del ala entra en pérdida (lo que hace un piloto al notar el bataneo) */
+  ease?: boolean
+  /** posición de la palanca de flaps (índice); si falta, la que lleve */
+  flap?: number
+  /** en `steady`, con tren retráctil: lo deja fuera (si falta, lo recoge) */
+  gearDown?: boolean
 }
 
 /**
@@ -86,6 +105,7 @@ export class TestPilot {
   step(dt: number, ac: Glider, tg: PilotTarget): Controls {
     const c = this.ctl
     const at = attitude(ac)
+    if (tg.flap !== undefined && ac.flapNotch !== tg.flap) ac.setFlap(tg.flap)
     if (tg.stick !== undefined) c.pitch = tg.stick
     else if (tg.theta !== undefined) {
       const te = tg.theta - at.pitch
@@ -99,12 +119,17 @@ export class TestPilot {
       const te = thetaCmd - at.pitch
       this.thInt = Math.max(-1.5, Math.min(1.5, this.thInt + te * dt))
       c.pitch = Math.max(-1, Math.min(1, 4 * te + 1.5 * this.thInt - 1.2 * ac.omega.z))
+      if (tg.ease && ac.stallFraction > 0.03) {
+        c.pitch -= 4 * (ac.stallFraction - 0.03)
+        this.vInt = Math.min(this.vInt, 0)
+      }
     }
     if (tg.roll !== undefined) c.roll = tg.roll
     else {
       // (con integral: en viraje el ala de fuera vuela más deprisa y hay que sujetar el alabeo con alerón contrario)
       const be = (tg.bank ?? 0) * DEG - at.roll
-      this.rInt = Math.max(-0.6, Math.min(0.6, this.rInt + 0.8 * be * dt))
+      // (el integrador solo trabaja cerca del alabeo pedido: metiendo el viraje se cargaba y se pasaba)
+      if (Math.abs(be) < 8 * DEG) this.rInt = Math.max(-0.6, Math.min(0.6, this.rInt + 0.8 * be * dt))
       c.roll = Math.max(-1, Math.min(1, 2.5 * be + this.rInt - 1.2 * ac.omega.x))
     }
     if (tg.yaw !== undefined) c.yaw = tg.yaw
@@ -130,12 +155,21 @@ export interface Steady {
 /** Planeo estabilizado a una velocidad (o con una palanca fija): medias de los últimos `win` segundos. */
 export function steady(ac: Glider, env: Environment, tg: PilotTarget, secs = 70, win = 20, v0?: number): Steady {
   ac.placeInAir(0, 3000, 0, 90, (v0 ?? tg.kmh ?? 95) / 3.6)
+  if (ac.af.retractGear) ac.setGear(tg.gearDown === true, true)
+  if (tg.flap !== undefined) ac.setFlap(tg.flap, true)
   const p = new TestPilot()
   let n = 0
   const acc = { kmh: 0, sink: 0, pitch: 0, stick: 0, cl: 0, g: 0, bank: 0, gs: 0 }
   const steps = Math.round(secs / DT)
+  // el viraje se mete poco a poco (10° por segundo), como lo hace un piloto: de golpe, con el centrado
+  // retrasado, se pasa de alabeo y acaba con medio ala en pérdida
+  const ramp: PilotTarget = { ...tg }
   for (let i = 0; i < steps && !ac.crash; i++) {
-    ac.step(DT, p.step(DT, ac, tg), env)
+    if (tg.bank !== undefined) {
+      ramp.bank = Math.sign(tg.bank) * Math.min(Math.abs(tg.bank), 10 * i * DT)
+      ramp.ease = true
+    }
+    ac.step(DT, p.step(DT, ac, ramp), env)
     if (i * DT >= secs - win) {
       const at = attitude(ac)
       acc.kmh += ac.ias * 3.6

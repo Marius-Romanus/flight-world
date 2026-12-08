@@ -43,6 +43,8 @@ export interface HudData {
   mouseStick: boolean
   /** la rueda del ratón mueve el gas */
   wheelThrottle: boolean
+  /** la rueda lleva los aerofrenos (aparato sin motor) en vez del gas */
+  wheelAirbrake?: boolean
   /** derrape (rad), positivo = el aparato se desplaza a la derecha respecto al aire */
   beta: number
   cockpit: boolean
@@ -60,9 +62,17 @@ export interface HudData {
   asi?: AsiSpec
   /**
    * Planeador: el panel no lleva cuentavueltas de rotor ni de motor, y sí un variómetro de energía
-   * total (m/s), la palanca de aerofrenos (0 dentro … 1 fuera) y el estado del cable.
+   * total (m/s), la palanca de aerofrenos (0 dentro … 1 fuera) y el estado del cable. Con flaps, la
+   * posición de la palanca (su nombre y los grados, ya escritos; `landing`: la de aterrizaje); con
+   * lastre de agua, los litros que quedan y si la llave está abierta.
    */
-  glider?: { vario: number; airbrake: number; cable: 'none' | 'hooked' | 'pull' }
+  glider?: {
+    vario: number
+    airbrake: number
+    cable: 'none' | 'hooked' | 'pull'
+    flap?: { name: string; deg: string; landing: boolean }
+    water?: { l: number; dumping: boolean }
+  }
 }
 
 export type GaugeKind = 'asi' | 'alt' | 'vsi' | 'rotor' | 'engine' | 'hdg' | 'vario'
@@ -546,11 +556,16 @@ export class Hud {
     c.lineWidth = 1
     // indicadores
     yy = y + 97
+    const fl = d.glider?.flap
+    const wt = d.glider?.water
     const tags: [string, boolean, string][] = [
       // planeador: cable enganchado (ámbar; verde mientras tira) y aerofrenos fuera
       [t('hud.cable'), d.glider?.cable === 'hooked', '#ffcf3a'],
       [t('hud.cablePull'), d.glider?.cable === 'pull', '#7ee08a'],
       [t('hud.brakesOut'), (d.glider?.airbrake ?? 0) > 0.05, '#4fc3f7'],
+      // palanca de flaps (siempre a la vista; ámbar en la de aterrizaje) y lastre de agua (ámbar mientras sale)
+      [fl ? t('hud.flap', { name: fl.name, deg: fl.deg }) : '', !!fl, fl?.landing ? '#ffcf3a' : '#e8edf2'],
+      [wt ? t(wt.dumping ? 'hud.waterDump' : 'hud.water', { l: wt.l }) : '', !!wt && wt.l > 0, wt?.dumping ? '#ffcf3a' : '#4fc3f7'],
       [t('hud.prerot'), d.prerot, '#ffcf3a'],
       // frenos en rojo: tienen que saltar a la vista antes de prerrotar o rodar
       [t('hud.rotorBrake'), d.rotorBrake, '#ff6b5a'],
@@ -564,7 +579,7 @@ export class Hud {
       [t('hud.gearDown'), d.gear === 'down', '#7ee08a'],
       [t('hud.gearMoving'), d.gear === 'moving', '#ffcf3a'],
       [t('hud.mouseStick'), d.mouseStick, '#4fc3f7'],
-      [t('hud.wheelThrottle'), d.wheelThrottle, '#4fc3f7'],
+      [t(d.wheelAirbrake ? 'hud.wheelAirbrake' : 'hud.wheelThrottle'), d.wheelThrottle, '#4fc3f7'],
     ]
     const active = tags.filter((tg) => tg[1])
     // caben 4 a 14 px antes de la línea de cámara; con más, se aprietan (y letra más pequeña)

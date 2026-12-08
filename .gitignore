@@ -19,3 +19,10 @@ tejados-mundo-*.bin
 
 # vídeos promocionales (tráiler de YouTube e Instagram): pesan mucho, no van al repositorio
 promo/
+
+# vistas de trabajo de Blender: las comparaciones con fotos de referencia y las pruebas sueltas de
+# los pilotos (blender/build_crew.py --previews las vuelve a hacer); las hojas de conjunto sí van
+blender/previews/*/compare_*.png
+blender/previews/crew/*
+!blender/previews/crew/*sheet_*.png
+!blender/previews/crew/tocados.jpg

@@ -19,6 +19,8 @@ export interface AircraftSpec {
   /** año del primer vuelo o de su presentación (los inventados, el de su ficción, siempre futuro): el menú
    *  los ordena del más antiguo al más nuevo, así que los inventados quedan los últimos */
   year: number
+  /** con este se empieza: el que sale elegido la primera vez que se abre un juego (si ninguno lo lleva, el más antiguo) */
+  starter?: boolean
   /** el mismo aparato con su juego de flotadores (menú «Con flotadores») */
   floatsUrl?: string
   /** línea de detalle bajo el selector */

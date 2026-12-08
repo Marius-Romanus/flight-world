@@ -14,7 +14,7 @@ Luftfahrzeuge und Besonderheiten mit, und alle sehen sich gegenseitig auf den Fl
 Mehrspielermodus.
 
 <p align="center">
-  <a href="https://github.com/Marius-Romanus/autogiro"><img src="docs/img/juego-autogiro-de.png" width="49%" alt="Autogiro (Tragschrauber): 21 Tragschrauber, Windows und Linux, kostenlos. Zur Seite des Spiels, um es herunterzuladen" /></a>
+  <a href="https://github.com/Marius-Romanus/autogiro"><img src="docs/img/juego-autogiro-de.png" width="49%" alt="Autogiro (Tragschrauber): 21 Tragschrauber, Windows, Mac und Linux, kostenlos. Zur Seite des Spiels, um es herunterzuladen" /></a>
   <a href="src/families/glider"><img src="docs/img/juego-planeador-de.png" width="49%" alt="Planeador (Segelflugzeuge): ASK 21, Winde und F-Schlepp, Thermik. In Entwicklung" /></a>
 </p>
 
