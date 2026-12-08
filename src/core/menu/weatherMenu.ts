@@ -1,5 +1,5 @@
 // Menú › Hora y meteo: aire del día (atmósfera estándar o temperatura y QNH) y botón «Tiempo real»
-// (Open-Meteo, openMeteo.ts). Controles en index.html: #btn-realwx, #wxStatus, #isaAir, #oatC, #qnh,
+// (Open-Meteo, openMeteo.ts; en la versión de tienda, MET Norway, metNorway.ts). Controles en index.html: #btn-realwx, #wxStatus, #isaAir, #oatC, #qnh,
 // #isaNote, #airNote. El plan de vuelo (menuUi.ts) pide aquí su línea del aire (`airPlan`).
 //
 // La altitud de densidad se calcula en el suelo de la salida: su elevación la da el simulador si ya
@@ -9,7 +9,8 @@ import { locationName, type Location, type Settings } from '../config.ts'
 import { locale, t } from '../i18n.ts'
 import { AirModel, ISA_DEW_SPREAD, QNH_STD, isaTempC } from '../sim/airMass.ts'
 import { elevationAt } from './mapData.ts'
-import { fetchRealWeather, gustTurbulenceTerrain, realWeatherSettings, type RealWeather } from './openMeteo.ts'
+import { fetchRealWeather, gustTurbulenceTerrain, realWeatherSettings, REAL_WEATHER_SOURCE, type RealWeather } from './openMeteo.ts'
+import { MET_SOURCE_URL } from './metNorway.ts'
 
 export interface WeatherMenuHooks {
   settings: Settings
@@ -69,7 +70,20 @@ export function setupWeatherMenu(h: WeatherMenuHooks): void {
     h.changed()
   })
   $('btn-realwx')?.addEventListener('click', () => void realWeather())
+  creditSource()
   syncAirControls(s)
+}
+
+/**
+ * Crédito de la fuente bajo el botón (index.html, .wx-credit: «Datos meteorológicos de Open-Meteo.com
+ * (CC BY 4.0)»). En la versión de tienda los datos son de MET Norway, también con CC BY 4.0.
+ */
+function creditSource(): void {
+  if (REAL_WEATHER_SOURCE !== 'met-norway') return
+  const a = document.querySelector<HTMLAnchorElement>('.wx-credit a')
+  if (!a) return
+  a.href = MET_SOURCE_URL
+  a.textContent = 'MET Norway'
 }
 
 // ---------------------------------------------------------------------------
@@ -90,7 +104,7 @@ async function realWeather(): Promise<void> {
   btn?.classList.add('busy')
   status(t('wx.loading', { place: locationName(loc) }), 'busy')
   try {
-    const w = await fetchRealWeather(loc.lat, loc.lon, AbortSignal.timeout(12000))
+    const w = await fetchRealWeather(loc.lat, loc.lon, AbortSignal.timeout(12000), departureElevation(loc))
     // (si mientras tanto cambió la salida o una sala bloqueó las condiciones, no se aplica)
     const now = h.location()
     if (now.lat !== loc.lat || now.lon !== loc.lon || btn?.disabled) {

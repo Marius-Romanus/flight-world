@@ -1,6 +1,8 @@
 // Tiempo real: condiciones actuales de Open-Meteo (https://open-meteo.com, sin clave, CC BY 4.0) en el
 // punto de salida, pasadas a los ajustes del simulador: viento, turbulencia (de las rachas), cielo (el
 // preset más parecido), temperatura, QNH, punto de rocío, visibilidad, precipitación y hora local.
+// La versión de tienda (store.ts, STORE_BUILD) las pide a MET Norway (metNorway.ts) y las deja en la
+// misma estructura `RealWeather`: lo de abajo (QNH, cielo, turbulencia, ajustes) sirve para las dos.
 //
 // La API manda `Access-Control-Allow-Origin: *`: funciona desde el navegador y desde la app de
 // escritorio (WebView2 en http://localhost:47800, sin CSP) sin pasar por nuestro servidor.
@@ -9,6 +11,8 @@
 import type { CloudPreset, Settings } from '../config.ts'
 import { qnhFromStation } from '../sim/airMass.ts'
 import { localUtcOffset } from './sun.ts'
+import { STORE_BUILD } from '../store.ts'
+import { fetchMetNorway } from './metNorway.ts'
 
 export const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast'
 const KT = 0.514444
@@ -62,8 +66,21 @@ export function openMeteoUrl(lat: number, lon: number): string {
   return `${OPEN_METEO_URL}?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=${VARS.join(',')}&wind_speed_unit=kn&timezone=auto`
 }
 
-/** Pide las condiciones actuales. Lanza un Error con un texto corto si algo falla. */
-export async function fetchRealWeather(lat: number, lon: number, signal?: AbortSignal): Promise<RealWeather> {
+/** ¿De dónde sale el tiempo real en esta compilación? (para los créditos) */
+export const REAL_WEATHER_SOURCE: 'open-meteo' | 'met-norway' = STORE_BUILD ? 'met-norway' : 'open-meteo'
+
+/**
+ * Pide las condiciones actuales. Lanza un Error con un texto corto si algo falla. En la versión de tienda
+ * (store.ts) van por MET Norway (metNorway.ts). `elevation`: suelo del sitio (m), si se sabe (MET
+ * Norway corrige con ella la temperatura).
+ */
+export async function fetchRealWeather(lat: number, lon: number, signal?: AbortSignal, elevation?: number | null): Promise<RealWeather> {
+  // (con `STORE_BUILD` a la vista, la versión de tienda se compila sin el código ni la dirección de Open-Meteo)
+  if (STORE_BUILD) return fetchMetNorway(lat, lon, signal, elevation)
+  return fetchOpenMeteo(lat, lon, signal)
+}
+
+export async function fetchOpenMeteo(lat: number, lon: number, signal?: AbortSignal): Promise<RealWeather> {
   const r = await fetch(openMeteoUrl(lat, lon), { signal })
   let j: any = null
   try {

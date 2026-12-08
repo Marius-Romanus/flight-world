@@ -14,6 +14,7 @@ import { networkInterfaces } from 'node:os'
 import { attachMultiplayer } from './rooms.ts'
 import { catastroProxy } from './catastro.ts'
 import { tejadosProxy } from './tejados.ts'
+import { meteoProxy } from './meteo.ts'
 
 const ROOT = resolve(process.env.DIST || join(import.meta.dirname, '..', 'dist'))
 const PORT = Number(process.env.PORT) || 8080
@@ -44,6 +45,8 @@ const server = createServer((req, res) => {
   if (catastroProxy(req, res)) return
   // tejados de OpenStreetMap del mundo (adjunto de GitHub sin CORS, por rangos)
   if (tejadosProxy(req, res)) return
+  // tiempo real de la versión de tienda (MET Norway pide User-Agent propio y caché)
+  if (meteoProxy(req, res)) return
   let path = '/'
   try {
     path = decodeURIComponent(new URL(req.url ?? '/', 'http://localhost').pathname)
