@@ -1,36 +1,22 @@
 // Voz de la radio del tráfico: Piper (VITS) con onnxruntime-web, en un hilo aparte para no tocar el
 // fotograma. Recibe fonemas (speech.ts) y devuelve el audio (Float32, 22 050 Hz).
 //
-// Las voces no van con el juego (cada una pesa ~77 MB): se bajan del repositorio oficial de Piper
+// Las voces no van con el juego (cada una pesa 63–79 MB): se bajan del repositorio oficial de Piper
 // en Hugging Face la primera vez que hace falta una y se guardan en la caché del navegador
-// (Cache API), así que después funcionan sin conexión.
-//   español:   es_ES-sharvard-medium (2 voces: hombre y mujer, 77 MB)
-//   inglés:    en_US-libritts_r-medium (904 voces, 79 MB)
-//   portugués: pt_PT-tugão-medium (1 voz, 63 MB)
-//   italiano:  it_IT-paola-medium (1 voz, 64 MB)
-//   francés:   fr_FR-mls-medium (125 voces, 77 MB)
-//   alemán:    de_DE-mls-medium (236 voces, 77 MB)
-// Todas las del repositorio v1.0.0 de rhasspy/piper-voices; en la ruta, lo que no es ASCII va ya
-// codificado (la «ã» de tugão: %C3%A3), así que la URL que se pide y la que se guarda en la caché son
-// la misma cadena.
+// (Cache API), así que después funcionan sin conexión. Cuáles son y con qué licencia: voices.ts.
+// La versión de una tienda sí puede llevarlas dentro (`bundled`).
 
 import * as ort from 'onnxruntime-web/wasm'
 import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url'
+import { STORE_BUILD } from '../../store.ts'
+import { OLD_VOICES, VOICES, type VoiceLang } from './voices.ts'
+
+export type { VoiceLang }
 
 ort.env.wasm.wasmPaths = { wasm: wasmUrl }
 ort.env.wasm.numThreads = 1
 ort.env.logLevel = 'error'
 
-const BASE = 'https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/'
-export const VOICES = {
-  es: 'es/es_ES/sharvard/medium/es_ES-sharvard-medium',
-  en: 'en/en_US/libritts_r/medium/en_US-libritts_r-medium',
-  pt: 'pt/pt_PT/tug%C3%A3o/medium/pt_PT-tug%C3%A3o-medium',
-  it: 'it/it_IT/paola/medium/it_IT-paola-medium',
-  fr: 'fr/fr_FR/mls/medium/fr_FR-mls-medium',
-  de: 'de/de_DE/mls/medium/de_DE-mls-medium',
-} as const
-export type VoiceLang = keyof typeof VOICES
 const CACHE = 'autogiro-voces-radio-v1'
 
 export type ToWorker = { type: 'speak'; id: number; lang: VoiceLang; phonemes: string; speaker: number; speed: number }
@@ -46,13 +32,34 @@ interface Voice {
   rate: number
   speakers: number
   scales: [number, number, number]
+  /** diptongos que la voz lee como un solo símbolo («aɪ», «eɪ»…; voces de Piper 1.5) */
+  clusters: Set<string>
 }
 
 const voices = new Map<VoiceLang, Promise<Voice>>()
 const post = (m: FromWorker, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer)
 
-/** Un archivo de la voz: de la caché o de la red (guardándolo), avisando del progreso. */
-async function fetchCached(url: string, onProgress?: (loaded: number, total: number) => void): Promise<ArrayBuffer> {
+/**
+ * La versión de una tienda puede traer las voces dentro, en `voices/<idioma>.onnx` junto al juego (las
+ * pone `node tools/steam-build.mjs --voices`): si el archivo está ahí se lee de ahí, sin red ni caché,
+ * y la radio habla desde el primer vuelo aunque no haya conexión.
+ */
+async function bundled(name: string): Promise<ArrayBuffer | null> {
+  if (!STORE_BUILD) return null
+  try {
+    const res = await fetch(new URL(`/voices/${name}`, self.location.origin))
+    // (el servidor del juego contesta con la página a lo que no existe)
+    if (!res.ok || (res.headers.get('content-type') ?? '').includes('text/html')) return null
+    return await res.arrayBuffer()
+  } catch {
+    return null
+  }
+}
+
+/** Un archivo de la voz: del propio juego si lo trae (`name`), de la caché o de la red (guardándolo), avisando del progreso. */
+async function fetchCached(url: string, name: string, onProgress?: (loaded: number, total: number) => void): Promise<ArrayBuffer> {
+  const own = await bundled(name)
+  if (own) return own
   const cache = 'caches' in self ? await caches.open(CACHE).catch(() => null) : null
   const hit = await cache?.match(url)
   if (hit) return hit.arrayBuffer()
@@ -83,13 +90,25 @@ async function fetchCached(url: string, onProgress?: (loaded: number, total: num
   return buf.buffer
 }
 
+/** Las voces de antes que ya no se usan (voices.ts): fuera de la caché, una vez. */
+let cleaned: Promise<void> | null = null
+function cleanOld(): Promise<void> {
+  cleaned ??= (async () => {
+    const cache = 'caches' in self ? await caches.open(CACHE).catch(() => null) : null
+    if (!cache) return
+    for (const u of OLD_VOICES) for (const ext of ['.onnx', '.onnx.json']) await cache.delete(u + ext).catch(() => false)
+  })().catch(() => {})
+  return cleaned
+}
+
 function loadVoice(lang: VoiceLang): Promise<Voice> {
   let p = voices.get(lang)
   if (!p) {
     p = (async () => {
-      const path = BASE + VOICES[lang]
-      const cfg = JSON.parse(new TextDecoder().decode(await fetchCached(`${path}.onnx.json`)))
-      const model = await fetchCached(`${path}.onnx`, (loaded, total) => post({ type: 'progress', lang, loaded, total }))
+      await cleanOld()
+      const path = VOICES[lang].url
+      const cfg = JSON.parse(new TextDecoder().decode(await fetchCached(`${path}.onnx.json`, `${lang}.onnx.json`)))
+      const model = await fetchCached(`${path}.onnx`, `${lang}.onnx`, (loaded, total) => post({ type: 'progress', lang, loaded, total }))
       const session = await ort.InferenceSession.create(new Uint8Array(model), { executionProviders: ['wasm'] })
       const inf = cfg.inference ?? {}
       const v: Voice = {
@@ -98,6 +117,7 @@ function loadVoice(lang: VoiceLang): Promise<Voice> {
         rate: cfg.audio?.sample_rate ?? 22050,
         speakers: cfg.num_speakers ?? 1,
         scales: [inf.noise_scale ?? 0.667, inf.length_scale ?? 1, inf.noise_w ?? 0.8],
+        clusters: new Set(((cfg.vowel_clusters ?? []) as string[][]).map((c) => c.join(''))),
       }
       post({ type: 'ready', lang, speakers: v.speakers })
       return v
@@ -109,11 +129,18 @@ function loadVoice(lang: VoiceLang): Promise<Voice> {
   return p
 }
 
-/** fonemas → identificadores, como piper: ^ _ f _ f _ … $ */
+/** fonemas → identificadores, como piper: ^ _ f _ f _ … $ (con los diptongos de la voz juntos) */
 function ids(v: Voice, phonemes: string): BigInt64Array {
   const m = v.map
   const out: number[] = [...m['^'], ...m['_']]
-  for (const ch of phonemes) {
+  const chars = [...phonemes]
+  for (let i = 0; i < chars.length; i++) {
+    let ch = chars[i]
+    const pair = ch + (chars[i + 1] ?? '')
+    if (v.clusters.has(pair) && m[pair]) {
+      ch = pair
+      i++
+    }
     const id = m[ch]
     if (!id) continue
     out.push(...id, ...m['_'])

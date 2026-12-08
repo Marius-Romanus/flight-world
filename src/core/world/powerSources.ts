@@ -3,11 +3,16 @@
 // teselas vectoriales de OpenInfraMap (los mismos datos de OSM, al día, pero con el trazado
 // simplificado y las torres como puntos sueltos: aquí se vuelven a enhebrar). Las dos dan
 // PowerWay (powerFormat.ts).
+//
+// La versión de tienda (STORE_BUILD, store.ts) no le pide nada a OpenInfraMap: ahí solo hay
+// tendidos en España.
 
 import { VectorTile } from '@mapbox/vector-tile'
 import { PbfReader } from 'pbf'
 import { unzlibSync } from 'fflate'
+import { STORE_BUILD } from '../store.ts'
 import { hasIgnTerrain } from './HeightSource.ts'
+import './powerTexts.ts'
 import { KIND, NODE, parsePowerWays, type PowerWay } from './powerFormat.ts'
 import { latToY, lonToX, xToLon, yToLat } from './mapTiles.ts'
 
@@ -448,10 +453,11 @@ export async function powerWaysIn(b: Bbox, signal: AbortSignal): Promise<PowerWa
   const cLat = (b.south + b.north) / 2
   const cLon = (b.west + b.east) / 2
   if (spainCovers(cLat, cLon)) return spainWays(b)
+  if (STORE_BUILD) return []
   return oimWays(b, signal)
 }
 
 /** ¿Hace falta citar a OpenInfraMap aquí? */
 export function usesOpenInfraMap(lat: number, lon: number): boolean {
-  return !spainCovers(lat, lon)
+  return !STORE_BUILD && !spainCovers(lat, lon)
 }
