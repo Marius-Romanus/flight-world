@@ -728,7 +728,9 @@ body:has(#menu:not(.hidden)) #help {
   transform: rotate(225deg);
 }
 
-/* el panel: pegado a la columna de la izquierda, a la altura del botón, y crece hacia arriba */
+/* el panel: pegado a la columna de la izquierda, a la altura del botón, y crece hacia arriba; arriba
+   deja libre la franja del aviso de carga (#loading: con el menú abierto va bajo las pestañas, en
+   el centro), que si no le pisa la cabecera */
 #menu .m-body {
   position: relative;
 }
@@ -738,7 +740,7 @@ body:has(#menu:not(.hidden)) #help {
   left: calc(var(--m-left) + 10px);
   bottom: 14px;
   width: clamp(340px, calc(100% - var(--m-left) - var(--m-right) - var(--m-gap) - 10px), 480px);
-  max-height: calc(100% - 36px);
+  max-height: calc(100% - 76px);
   display: flex;
   flex-direction: column;
   background: rgba(8, 10, 12, 0.9);
