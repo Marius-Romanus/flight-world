@@ -251,6 +251,15 @@ for (const game of GAMES) {
   }
 }
 
+// --- release del código (aquí, sin instaladores: novedades y enlace a la del juego) --------------
+try {
+  execFileSync('node', ['tools/code-release.mjs', tag], { stdio: 'inherit' })
+} catch {
+  console.error(`
+⚠  No se pudo crear la release de ${tag} en ${repo} (los instaladores siguen su camino). Créala luego con:
+     node tools/code-release.mjs ${tag}`)
+}
+
 const actions = `https://github.com/${GAMES[0].repo}/actions`
 console.log(`
 ✔ ¡Versión ${next} enviada!${pending ? '' : ' GitHub está preparando los instaladores de Windows, Mac y Linux (unos 20 minutos).'}
