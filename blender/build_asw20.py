@@ -852,6 +852,14 @@ def lever(static, base, tip, knob_mat, r=0.016):
     static.sphere(tip, r, knob_mat, seg=14, rings=8)
 
 
+def lever_node(name, base, tip, knob_mat, r=0.016):
+    """A lever as a node of its own, origin on its pivot: the sim moves it (controls.anim) and the pilot's
+    hand goes to it and holds it (src/core/aircraft/crew)."""
+    mb = MB(name)
+    lever(mb, base, tip, knob_mat, r)
+    return mb.finish(origin=base, sharp_angle=40)
+
+
 def eye_of(hip, back_deg):
     b = math.radians(back_deg)
     u = V(-math.sin(b), 0, math.cos(b))
@@ -914,21 +922,27 @@ def build_controls(pod, canopy):
         B.make_mat('Knob_Green', B.srgb('#1E8A3C'), rough=0.35)
         B.make_mat('Knob_Yellow', B.srgb('#E0B21A'), rough=0.35)
     eye = eye_of(HIP, BACK)
-    stick_base = V(1.13, 0, -0.335)
-    stick, grip, axis = glider_stick(stick_base, V(1.06, 0, -0.02), 'stick')
+    # stick between the knees, its grip just above the thighs and as far from the shoulder as in the ASK 21
+    # (it used to stand 0.09 m ahead of the hip, so the grip and the right hand sank into the belly)
+    stick_base = V(1.25, 0, max(-0.335, bottom(1.25) + 0.02))
+    stick, grip, axis = glider_stick(stick_base, V(1.19, 0, 0.06), 'stick')
     pilot.build_pilot('pilot_front', HIP, BACK,
                       hands={'R': ('stick', grip, axis), 'L': ('rest', HIP + V(0.25, 0.13, 0.13), None)},
                       feet={'L': V(1.80, 0.085, -0.155), 'R': V(1.80, -0.085, -0.155)}, knee_out=0.05,
                       elbow_out=0.06, rig=True)
     controls.pedals(ctrl, pilot.JOINTS['pilot_front'], bottom(1.86) + 0.015)
     # left wall: airbrake lever (blue), gear lever (black), trim (green) and the flap gate
+    # (airbrakes and trim are nodes that move: airbrakes pulled back to open, trim back = nose up; the pilot's
+    # left hand holds the airbrake lever while the brakes are out)
     yl = lambda X, Z: hull_y(X, Z) - 0.04  # noqa: E731
     X = 1.02
-    lever(ctrl, V(X - 0.06, yl(X, -0.16), -0.16), V(X, yl(X, -0.03) - 0.01, -0.03), 'Knob_Blue')
+    controls.anim(lever_node('airbrake_lever', V(X - 0.06, yl(X, -0.16), -0.16), V(X, yl(X, -0.03) - 0.01, -0.03),
+                             'Knob_Blue'), dict(src='airbrake', axis=(0, 1, 0), angle=-55))
     X = 0.86
     lever(ctrl, V(X - 0.05, yl(X, -0.17), -0.17), V(X + 0.01, yl(X, -0.06) - 0.012, -0.06), 'Btn_Black', r=0.018)
     X = 1.30
-    lever(ctrl, V(X - 0.03, yl(X, -0.18), -0.18), V(X, yl(X, -0.10) - 0.006, -0.10), 'Knob_Green', r=0.012)
+    controls.anim(lever_node('trim_lever', V(X - 0.03, yl(X, -0.18), -0.18), V(X, yl(X, -0.10) - 0.006, -0.10),
+                             'Knob_Green', r=0.012), dict(src='trim', axis=(0, 1, 0), angle=-16))
     # console rail along the wall carrying the levers
     ctrl.box(V(1.04, yl(1.04, -0.14) + 0.022, -0.14), (0.56, 0.02, 0.05), 'Panel', bevel=0.006, segs=1)
     # flap gate: slotted plate with five notches (front = -9 deg ... rear = landing)
@@ -949,10 +963,14 @@ def build_controls(pod, canopy):
              (knob - base).normalized(), 'Btn_Black', n=14)
     flo = fl.finish(origin=base, sharp_angle=40)
     controls.anim(flo, dict(src='flapLever', move=(-FLAP_TRAVEL, 0, 0)))
-    # yellow release knob under the panel, red canopy jettison on the left canopy sill
-    p = V(1.48, hull_y(1.48, -0.02) - 0.07, -0.02)
-    lever(ctrl, p + V(0.04, 0, 0.0), p, 'Knob_Yellow', r=0.014)
-    p = V(1.25, hull_y(1.25, -0.02) - 0.03, -0.015)
+    # yellow release knob on the left wall under the sill, ahead of the levers, where the strapped-in pilot
+    # reaches it (under the panel it was some 88 cm from the shoulder, as in the ASK 21: the left hand holds it
+    # through the launch); red canopy jettison further forward on the sill
+    p = V(1.20, hull_y(1.20, -0.04) - 0.05, -0.04)
+    controls.anim(lever_node('release_knob', p + V(0.04, 0, 0.0), p, 'Knob_Yellow', r=0.014),
+                  dict(src='release', move=(-0.05, 0, 0)))
+    ctrl.box(p + V(0.05, 0.03, 0.0), (0.03, 0.06, 0.03), 'Panel', bevel=0.006, segs=1)
+    p = V(1.38, hull_y(1.38, -0.02) - 0.03, -0.015)
     lever(ctrl, p + V(0.0, 0.02, 0.0), p, 'Btn_Red', r=0.012)
     F1 = build_front_panel(ctrl, pod, canopy, eye)
     RP.leg_section(F1)
@@ -1011,7 +1029,7 @@ def build_asw20():
         dz = (Matrix.Rotation(math.radians(-1.0 * sgn * 10), 3, axis) @ te).z - te.z
         print('ASW20 %-10s hinge axis (%.4f, %.4f, %.4f) origin %s; +10 deg flap/flaperon moves the TE %+.3f m in z'
               % (nm, *axis, g(org), dz))
-    outside_report(['pilot', 'stick', 'pedal', 'panel_face', 'flap_lever'])
+    outside_report(['pilot', 'stick', 'pedal', 'panel_face', 'flap_lever', 'airbrake_lever', 'trim_lever', 'release_knob'])
     K.clearance(['pilot_front'], [bpy.data.objects.get('panel_face'), ctrl, pod, cockpit, canopy, well], ' (front)')
     K.clearance(['cockpit', 'controls_static'], [well], ' (well)')
     K.finalize([pod, cframe, wing, tail, cockpit, ctrl, det, well, tfair, taxle] + regs + comp, [canopy])

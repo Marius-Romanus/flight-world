@@ -17,6 +17,22 @@ export const SIDES: Side[] = ['l', 'r']
 const FINGERS = ['index', 'middle', 'ring', 'pinky'] as const
 /** cierre de cada falange en la postura del GLB (blender/build_crew.py, FINGER_CURL) */
 const BIND_CURL = [22 * DEG, 26 * DEG, 18 * DEG]
+/** el codo junto al cuerpo (`elbowOut`): cuánto hacia atrás del tronco y hacia la cadera, por cada uno afuera */
+const ELBOW_BACK = 0.6
+const ELBOW_DOWN = 0.2
+const _p1 = new Vector3()
+const _p2 = new Vector3()
+const _z = new Vector3(0, 0, 1)
+/** lo más que se dejan caer las falanges sobre lo que se apoyan (grados) */
+const LIE_MAX = [25, 30, 20]
+/** cierre de cada falange con la mano abierta (grados): el dedo recto, no doblado hacia atrás */
+const OPEN = [8, 10, 5]
+/** medio grueso de un dedo (m): lo que se queda la articulación fuera de lo que agarra */
+const FINGER_R = 0.009
+const _wc = new Vector3()
+const _f = new Vector3()
+const _g = new Vector3()
+const _h = new Vector3()
 /** nodos de la persona que se ocultan cuando se mira desde sus ojos */
 const HEAD_PARTS = /^(head|hair|hair_flat|eyes|gear_\w+)$/
 /** tocados que tapan el pelo, y los que lo aplastan (con ellos se ve `hair_flat` en vez de `hair`) */
@@ -52,6 +68,14 @@ export interface HandGoal {
   curl: number
   index: number
   thumb: number
+  /** el mango que rodean los dedos (centro y eje en la escena del aparato, radio; r = 0: ninguno): cada falange
+   * se cierra lo pedido o hasta tocarlo, no más (con un puño fijo, en los mangos gruesos atravesaban el mango) */
+  wrap: { c: Vector3; axis: Vector3; r: number; h: number; lie?: boolean }
+  /** el codo: 0 hacia donde lo tiene el maniquí del asiento (pensado para su mando), 1 junto al cuerpo, abajo,
+   * atrás y afuera, como se lleva la mano a una palanca del costado */
+  elbowOut: number
+  /** separación de los dedos: 1 la del modelo (abiertos en abanico), 0 juntos */
+  spread: number
 }
 /** Lo que se pide a un pie: tobillo, dirección de la suela (talón → punta) y su normal hacia arriba. */
 export interface FootGoal {
@@ -82,6 +106,8 @@ interface HandRig {
   gripF: number
   gripA: number
   fingers: { bone: Bone; rest: Quaternion; axis: Vector3 }[][]
+  /** por dedo: eje (en el nudillo) y ángulo con que se abre respecto al corazón */
+  splay: { axis: Vector3; angle: number }[]
   thumb: { bone: Bone; rest: Quaternion; axis: Vector3 }[]
   clav: Bone
   clavQ: Quaternion
@@ -219,10 +245,18 @@ export class CrewFigure {
         const bone = this.bone(name)
         return { bone, rest: bone.quaternion.clone(), axis: axis.clone().applyQuaternion(this.quat(bone, _q).invert()).normalize() }
       }
-      const fingers = FINGERS.map((f) => {
+      const dirs = FINGERS.map((f) => {
         const d = this.pos(this.bone(`${f}_02_${s}`), new Vector3()).sub(this.pos(this.bone(`${f}_01_${s}`), _e))
-        const k = new Vector3().crossVectors(d, palm).normalize()
+        return d.addScaledVector(palm, -d.dot(palm)).normalize()
+      })
+      const fingers = FINGERS.map((f, i) => {
+        const k = new Vector3().crossVectors(dirs[i], palm).normalize()
         return [1, 2, 3].map((n) => joint(`${f}_0${n}_${s}`, k))
+      })
+      const dm = dirs[FINGERS.indexOf('middle')]
+      const splay = FINGERS.map((f, i) => {
+        const angle = Math.atan2(new Vector3().crossVectors(dm, dirs[i]).dot(palm), dm.dot(dirs[i]))
+        return { axis: palm.clone().applyQuaternion(this.quat(this.bone(`${f}_01_${s}`), _q).invert()).normalize(), angle }
       })
       // el pulgar se cierra hacia delante de la palma, por el lado del meñique
       const td = this.pos(this.bone(`thumb_02_${s}`), new Vector3()).sub(this.pos(this.bone(`thumb_01_${s}`), _e))
@@ -236,6 +270,7 @@ export class CrewFigure {
         gripF: mid.clone().sub(wr).dot(f0) * 0.95,
         gripA: idx.clone().add(pky).multiplyScalar(0.5).sub(wr).dot(a0),
         fingers,
+        splay,
         thumb: [1, 2, 3].map((n) => joint(`thumb_0${n}_${s}`, tk)),
         clav,
         clavQ: clav.quaternion.clone(),
@@ -523,6 +558,15 @@ export class CrewFigure {
     // (sin el codo del maniquí, el del pasajero: pegado al cuerpo, que las cabinas traseras son estrechas)
     const pole = new Vector3(-0.3, -1, s === 'l' ? -0.16 : 0.16)
     if (side.elbow && side.shoulder) pole.subVectors(side.elbow, side.shoulder)
+    if (g.elbowOut > 0) {
+      // (junto al cuerpo: hacia la cadera, hacia atrás del tronco y afuera; con el del maniquí, a una palanca del
+      // costado el codo se iba por delante del pecho, por encima de la mano)
+      const down = _p1.copy(this.pos(this.leg[s].up, _p1)).sub(root).normalize()
+      const back = _p2.crossVectors(down, _z).normalize()
+      back.multiplyScalar(ELBOW_BACK).addScaledVector(down, ELBOW_DOWN)
+      back.z += s === 'l' ? -1 : 1
+      pole.normalize().multiplyScalar(1 - g.elbowOut).addScaledVector(back.normalize(), g.elbowOut)
+    }
     this.chain(L, root, target, pole)
     this.bend(L, root)
     const lo = _q.clone()
@@ -547,14 +591,71 @@ export class CrewFigure {
     if (T) T.bone.quaternion.copy(T.rest).multiply(_q.setFromAxisAngle(T.axis, twist * (1 - share)))
     this.aim(L.end, hq)
     // dedos
+    const w = g.wrap
+    if (w.r > 0) _wc.copy(w.c).sub(this.root.position)
     for (let f = 0; f < H.fingers.length; f++) {
       const c = f === 0 ? g.index : g.curl
-      const want = [(8 + 72 * c) * DEG, (10 + 85 * c) * DEG, (5 + 55 * c) * DEG]
-      H.fingers[f].forEach((j, k) => j.bone.quaternion.copy(j.rest).multiply(_q.setFromAxisAngle(j.axis, want[k] - BIND_CURL[k])))
+      const want = [(OPEN[0] + 72 * c) * DEG, (OPEN[1] + 85 * c) * DEG, (OPEN[2] + 55 * c) * DEG]
+      const J = H.fingers[f]
+      const sp = H.splay[f]
+      const set = (k: number, a: number) => {
+        J[k].bone.quaternion.copy(J[k].rest)
+        if (k === 0 && g.spread < 1) J[0].bone.quaternion.multiply(_q.setFromAxisAngle(sp.axis, -sp.angle * (1 - g.spread)))
+        J[k].bone.quaternion.multiply(_q.setFromAxisAngle(J[k].axis, a - BIND_CURL[k]))
+      }
+      J.forEach((_, k) => set(k, want[k]))
+      if (w.r <= 0) continue
+      // de los nudillos a la punta: cada falange, lo pedido o hasta que la siguiente articulación (la punta en la
+      // última) y la mitad de la falange queden a un dedo de grueso del mango
+      for (let k = 0; k < 3; k++) {
+        if (this.clear(J, k, w)) continue
+        // (si ya toca abierta, se queda abierta: nunca doblada hacia atrás)
+        let lo = OPEN[k] * DEG
+        let hi = want[k]
+        for (let i = 0; i < 6; i++) {
+          const mid = (lo + hi) / 2
+          set(k, mid)
+          if (this.clear(J, k, w)) lo = mid
+          else hi = mid
+        }
+        set(k, lo)
+      }
+      // (lo que se apoya, no agarra: los dedos caen hasta tocarlo, como una mano relajada sobre el muslo)
+      if (w.lie)
+        for (let k = 0; k < 3; k++) {
+          let lo = want[k]
+          let hi = want[k] + LIE_MAX[k] * DEG
+          set(k, hi)
+          if (this.clear(J, k, w)) continue
+          set(k, lo)
+          if (!this.clear(J, k, w)) continue
+          for (let i = 0; i < 6; i++) {
+            const mid = (lo + hi) / 2
+            set(k, mid)
+            if (this.clear(J, k, w)) lo = mid
+            else hi = mid
+          }
+          set(k, lo)
+        }
     }
     const t = g.thumb - 0.25
     const flex = [40 * DEG * t, 35 * DEG * t, 30 * DEG * t]
     H.thumb.forEach((j, k) => j.bone.quaternion.copy(j.rest).multiply(_q.setFromAxisAngle(j.axis, flex[k])))
+  }
+
+  /** La falange `k` del dedo `J` (su punta y su mitad) queda fuera del mango `w`, con un dedo de grueso. */
+  private clear(J: { bone: Bone }[], k: number, w: HandGoal['wrap']): boolean {
+    const a = this.pos(J[k].bone, _e)
+    // (la punta del último hueso: lo que mide la falange anterior, a lo largo de este)
+    const b = k < 2 ? this.pos(J[k + 1].bone, _f) : _f.copy(J[2].bone.position).multiplyScalar(0.85).applyMatrix4(this.local(J[2].bone))
+    const min = w.r + FINGER_R
+    const out = (p: Vector3) => {
+      _g.subVectors(p, _wc)
+      // (más allá del extremo del pomo el dedo no tiene nada que tocar: se cierra lo pedido)
+      if (Math.abs(_g.dot(w.axis)) > w.h) return true
+      return _g.addScaledVector(w.axis, -_g.dot(w.axis)).lengthSq() >= min * min
+    }
+    return out(b) && out(_h.addVectors(a, b).multiplyScalar(0.5))
   }
 
   /** Pierna hacia el tobillo pedido, con la suela orientada. */

@@ -24,6 +24,8 @@ export interface CrewState {
   lights: boolean
   engine: boolean
   rotorBrake: boolean
+  /** cable o cuerda de lanzamiento enganchados (planeadores): la mano izquierda, en el pomo de suelta */
+  cable?: boolean
 }
 /** mando animado del modelo (AircraftView): nodo y fuentes que lo mueven */
 export interface CrewControl {
@@ -35,7 +37,7 @@ export interface CrewControl {
 const HAND_SOURCES = /^(brake|pre|rbrake|airbrake|trim|flapLever|release|gear)$/
 /** las que se sujetan mientras están accionadas (las demás se dejan donde quedan y la mano vuelve a lo suyo) */
 const MOMENTARY = /^(pre|release|airbrake)$/
-const SWITCHES: Record<keyof CrewState, string[]> = {
+const SWITCHES: Record<'lights' | 'engine' | 'rotorBrake', string[]> = {
   lights: ['sw_light', 'sw_nav', 'sw_strobe', 'sw_land', 'sw_acl'],
   engine: ['key', 'sw_ign1'],
   rotorBrake: ['sw_rbrake', 'sw_flight'],
@@ -56,6 +58,13 @@ const LYING = 55 * (Math.PI / 180)
  * hacia delante: poco en la vista de cabina (la cámara no se mueve con la cabeza, y se vería el propio cuello) y
  * más visto desde fuera. SHOULDER_H y SHOULDER_W: altura del hombro sobre la cadera y distancia al eje del tronco.
  */
+/** medio grueso de un dedo (m): el que roza el extremo de un pomo aún se apoya en él */
+const FINGER_HALF = 0.008
+/** la mano que descansa en el muslo, por fuera de su eje (m): encima, sin llegar al borde, donde la pierna ya
+ * cae (los dedos quedaban en el aire), ni hacia dentro, junto a la mano de la palanca (parecía cogerla con las dos) */
+const THIGH_OUT = 0.035
+/** del extremo de la palanca al centro del agarre (m): el índice justo bajo la cabeza de la empuñadura */
+const GRIP_TOP = 0.05
 const MAX_TWIST = 32 * (Math.PI / 180)
 const MAX_LEAN_IN = 4 * (Math.PI / 180)
 const MAX_LEAN_OUT = 13 * (Math.PI / 180)
@@ -72,6 +81,11 @@ interface Grip {
   curl: number
   index: number
   thumb: number
+  /** el mango, en la escena del GLB en reposo: centro, eje y radio */
+  wrap?: { c: Vector3; axis: Vector3; r: number; h: number; lie?: boolean }
+  /** codo junto al cuerpo (palancas del costado) y dedos juntos (ver `HandGoal`) */
+  elbowOut?: number
+  spread?: number
   /** agarre que no es fijo: lo recoloca cada fotograma (la mano que descansa en el muslo sigue a la pierna) */
   live?: () => void
 }
@@ -122,7 +136,7 @@ const XAXIS = new Vector3(1, 0, 0)
 const YAXIS = new Vector3(0, 1, 0)
 const ZAXIS = new Vector3(0, 0, 1)
 
-const newGoal = (): HandGoal => ({ pos: new Vector3(), fwd: new Vector3(1, 0, 0), palm: new Vector3(0, -1, 0), curl: 0.3, index: 0.3, thumb: 0.3 })
+const newGoal = (): HandGoal => ({ pos: new Vector3(), fwd: new Vector3(1, 0, 0), palm: new Vector3(0, -1, 0), curl: 0.3, index: 0.3, thumb: 0.3, wrap: { c: new Vector3(), axis: new Vector3(0, 1, 0), r: 0, h: Infinity }, elbowOut: 0, spread: 1 })
 function copyGoal(a: HandGoal, b: HandGoal): void {
   a.pos.copy(b.pos)
   a.fwd.copy(b.fwd)
@@ -130,6 +144,16 @@ function copyGoal(a: HandGoal, b: HandGoal): void {
   a.curl = b.curl
   a.index = b.index
   a.thumb = b.thumb
+  a.elbowOut = b.elbowOut
+  a.spread = b.spread
+  copyWrap(a, b)
+}
+function copyWrap(a: HandGoal, b: HandGoal): void {
+  a.wrap.c.copy(b.wrap.c)
+  a.wrap.axis.copy(b.wrap.axis)
+  a.wrap.r = b.wrap.r
+  a.wrap.h = b.wrap.h
+  a.wrap.lie = b.wrap.lie
 }
 
 export class Crew {
@@ -289,6 +313,13 @@ export class Crew {
         const g = gripOf(figure, s, node, scene, hint)
         if (!g) continue
         const d = hint ? g.pos.distanceTo(hint) : 0
+        // (un mando, una mano: si la otra mano del maniquí también lo tiene a mano y es el suyo, la palanca de la
+        // derecha y el gas de la izquierda, se queda con él; en el ASW 20 la palanca entre las rodillas queda
+        // junto a la izquierda, apoyada en el muslo)
+        const os: Side = s === 'l' ? 'r' : 'l'
+        const other = (node.name === 'stick') === (os === 'r') ? hint && seat[os].wrist : null
+        const og = other ? gripOf(figure, os, node, scene, other) : null
+        if (og && other && og.pos.distanceTo(other) < 0.13) continue
         if (d < best) {
           best = d
           home = g
@@ -328,6 +359,7 @@ export class Crew {
         if (g && g.pos.distanceTo(figure.shoulder(s, _v)) < figure.armLength + 0.04 + SHOULDER_H * MAX_LEAN_IN) {
           lever.side = s
           lever.grip = g
+          g.elbowOut = 1
           break
         }
       }
@@ -369,7 +401,7 @@ export class Crew {
     }
     // interruptores del panel: al cambiar su estado, un dedo va a pulsarlo
     if (this.state) {
-      for (const k of Object.keys(SWITCHES) as (keyof CrewState)[]) {
+      for (const k of Object.keys(SWITCHES) as (keyof typeof SWITCHES)[]) {
         if (st[k] === this.state[k]) continue
         const node = SWITCHES[k].map((n) => scene.getObjectByName(n)).find((o) => o)
         if (node) this.poke(pilot, node, scene)
@@ -403,6 +435,9 @@ export class Crew {
             hot = l.hot
             target = l.grip
           }
+        // (en el lanzamiento, la mano en la suelta: lista para soltar si algo va mal)
+        if (!hot && st.cable)
+          for (const l of pilot.levers) if (l.side === s && l.grip && l.node.name === 'release_knob') target = l.grip
       }
       if (target !== h.target) {
         copyGoal(h.from, h.cur)
@@ -421,6 +456,10 @@ export class Crew {
       h.cur.curl = h.from.curl + (g.curl - h.from.curl) * e
       h.cur.index = h.from.index + (g.index - h.from.index) * e
       h.cur.thumb = h.from.thumb + (g.thumb - h.from.thumb) * e
+      h.cur.elbowOut = h.from.elbowOut + (g.elbowOut - h.from.elbowOut) * e
+      h.cur.spread = h.from.spread + (g.spread - h.from.spread) * e
+      // (los dedos rodean el mango al que va: el que deja ya no los detiene)
+      copyWrap(h.cur, g)
     }
     this.pose(pilot, dt, scene)
     return true
@@ -500,6 +539,15 @@ function evalGrip(g: Grip, scene: Object3D, out: HandGoal): HandGoal {
   out.curl = g.curl
   out.index = g.index
   out.thumb = g.thumb
+  out.elbowOut = g.elbowOut ?? 0
+  out.spread = g.spread ?? 1
+  if (g.wrap) {
+    out.wrap.c.copy(g.wrap.c).applyMatrix4(_m)
+    out.wrap.axis.copy(g.wrap.axis).transformDirection(_m)
+    out.wrap.r = g.wrap.r
+    out.wrap.h = g.wrap.h
+    out.wrap.lie = g.wrap.lie
+  } else out.wrap.r = 0
   return out
 }
 
@@ -608,12 +656,14 @@ function styleOf(front: Object3D, glass: readonly Mesh[], seat: Seat, glider: bo
 // Agarres
 // ---------------------------------------------------------------------------
 /**
- * Mano descansando sobre el muslo de su lado: la muñeca encima del muslo (lo que este sobresale lo dice el
- * GLB de la persona), a la altura a la que el brazo queda cómodamente doblado, los dedos casi extendidos
- * hacia la rodilla y algo hacia dentro. Sigue a la pierna (los pedales la mueven).
+ * Mano descansando sobre el muslo de su lado: la palma plana encima (lo que el muslo sobresale lo dice el GLB
+ * de la persona), a la altura a la que el brazo queda cómodamente doblado, los dedos hacia la rodilla y
+ * cayendo sobre él hasta tocarlo, sin atravesarlo (el muslo, como el mango de una palanca: `wrap`). Sigue a la
+ * pierna (los pedales la mueven).
  */
 function thighRest(figure: CrewFigure, s: Side): Grip {
-  const g: Grip = { node: null, restInv: new Matrix4(), pos: new Vector3(), fwd: new Vector3(), palm: new Vector3(), curl: 0.1, index: 0.06, thumb: 0.3 }
+  const wrap = { c: new Vector3(), axis: new Vector3(), r: 0, h: Infinity, lie: true }
+  const g: Grip = { node: null, restInv: new Matrix4(), pos: new Vector3(), fwd: new Vector3(), palm: new Vector3(), curl: 0.15, index: 0.12, thumb: 0.55, wrap, spread: 0.3 }
   const hip = new Vector3()
   const knee = new Vector3()
   const sh = new Vector3()
@@ -628,17 +678,24 @@ function thighRest(figure: CrewFigure, s: Side): Grip {
     const len = a.length()
     a.divideScalar(len)
     up.copy(YAXIS).addScaledVector(a, -a.y).normalize()
-    const lift = figure.thighTop[s] + 0.03
-    // lo más cerca de la rodilla que deje el brazo doblado
-    let t = 0.62
+    // (por fuera del eje del muslo la superficie baja: la palma se apoya donde va, no flota encima)
+    const r = figure.thighTop[s]
+    const lift = Math.sqrt(Math.max(0, r * r - THIGH_OUT * THIGH_OUT)) + 0.015
+    // algo antes de la mitad del muslo (lo más adelante que deje el brazo doblado) y por fuera: con las rodillas
+    // juntas y la palanca entre ellas, más cerca de la rodilla o más adentro la mano izquierda toca la derecha
+    let t = 0.44
     for (; t > 0.3; t -= 0.04) {
       g.pos.copy(hip).addScaledVector(a, len * t).addScaledVector(up, lift)
       if (g.pos.distanceTo(sh) < figure.armLength * 0.86) break
     }
-    g.pos.copy(hip).addScaledVector(a, len * t).addScaledVector(up, lift)
-    g.fwd.copy(a).addScaledVector(ZAXIS, 0.22 * inward)
+    g.pos.copy(hip).addScaledVector(a, len * t).addScaledVector(up, lift).addScaledVector(ZAXIS, -THIGH_OUT * inward)
+    g.fwd.copy(a)
     g.fwd.addScaledVector(up, -g.fwd.dot(up)).normalize()
     g.palm.copy(up).negate()
+    wrap.c.copy(hip)
+    wrap.axis.copy(a)
+    // (el muslo se afina hacia la rodilla, donde caen los dedos)
+    wrap.r = r * 0.92
   }
   g.live()
   return g
@@ -658,6 +715,8 @@ function gripOf(figure: CrewFigure, s: Side, node: Object3D, scene: Object3D, hi
   let c: Vector3
   let axis: Vector3
   let r: number
+  // medio largo del mango (lo que los dedos pueden tocar a lo largo del eje)
+  let h = Infinity
   const raw = node.userData?.grip
   let spec: { p: number[]; axis: number[]; r?: number } | null = null
   if (typeof raw === 'string') {
@@ -712,10 +771,30 @@ function gripOf(figure: CrewFigure, s: Side, node: Object3D, scene: Object3D, hi
       if (axis.length() < 0.05) axis.set(0, 1, 0)
       axis.normalize()
     }
+    // la palanca se coge por la empuñadura, no donde la dejó el maniquí (en algunos modelos, abajo en el tubo):
+    // la mano se sube o se baja por el eje hasta quedar a GRIP_TOP del extremo, y el radio se mide allí
+    if (node.name === 'stick') {
+      const dir = _v.copy(c).sub(origin).dot(axis) >= 0 ? 1 : -1
+      const along = (p: Vector3) => _v.copy(p).sub(c).dot(axis) * dir
+      const apart = (p: Vector3) => {
+        _v.copy(p).sub(c)
+        return _v.addScaledVector(axis, -_v.dot(axis)).length()
+      }
+      let end = -Infinity
+      for (const p of pts) if (apart(p) < 0.05) end = Math.max(end, along(p))
+      if (isFinite(end)) {
+        c.addScaledVector(axis, dir * (end - GRIP_TOP))
+        const grip = pts.filter((p) => Math.abs(along(p)) < 0.05 && apart(p) < 0.05)
+        if (grip.length >= 8) near = grip
+      }
+    }
     // un tirador corto que apunta al piloto (la suelta del cable): la mano lo coge desde atrás, de través
     if (Math.abs(axis.x) > 0.8 && pts.every((p) => p.distanceToSquared(origin) < 0.09 * 0.09)) axis.set(0, 0, 1)
     const d = near.map((p) => _v.copy(p).sub(c).addScaledVector(axis, -_v.copy(p).sub(c).dot(axis)).length()).sort((a, b) => a - b)
     r = Math.min(0.03, Math.max(0.009, d[Math.floor(d.length * 0.6)]))
+    h = 0
+    for (const p of near) h = Math.max(h, Math.abs(_v.copy(p).sub(c).dot(axis)))
+    h += FINGER_HALF
   }
   // probar la mano alrededor del mango
   const off = figure.gripOffset(s)
@@ -755,7 +834,7 @@ function gripOf(figure: CrewFigure, s: Side, node: Object3D, scene: Object3D, hi
     }
   }
   const curl = Math.min(1.08, Math.max(0.8, 1.08 - (r - 0.016) * 16))
-  return { node, restInv: M.invert(), pos: best.pos, fwd: best.fwd, palm: best.palm, curl, index: curl, thumb: 0.95 }
+  return { node, restInv: M.invert(), pos: best.pos, fwd: best.fwd, palm: best.palm, curl, index: curl, thumb: 0.95, wrap: { c: c.clone(), axis: axis.clone(), r, h } }
 }
 
 /** Vértices (hasta unos 1500) de las mallas de `node`, en la escena del GLB. */

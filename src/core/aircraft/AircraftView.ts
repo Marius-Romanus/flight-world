@@ -692,7 +692,7 @@ export class AircraftView {
     if (p.elevator && !has.has('elevator')) p.elevator.quaternion.setFromAxisAngle(Z, -ctl.pitch * (ctl.pitch > 0 ? 28 : 16) * DEG)
     if (p.aileron_R && !has.has('aileron_R')) p.aileron_R.quaternion.setFromAxisAngle(Z, -ctl.roll * 18 * DEG)
     if (p.aileron_L && !has.has('aileron_L')) p.aileron_L.quaternion.setFromAxisAngle(Z, ctl.roll * 18 * DEG)
-    const crewOn = this.crew.update(dt, { lights: this.lights.on, engine: ac.engineRpm > 50, rotorBrake: ctl.rotorBrake === true })
+    const crewOn = this.crew.update(dt, { lights: this.lights.on, engine: ac.engineRpm > 50, rotorBrake: ctl.rotorBrake === true, cable: ac.cableOn === true })
     if (!crewOn && this.rig && p.pilot_front?.visible) this.rig.update()
     // interruptores de luces del panel
     this.cockpit.lightsOn = this.lights.on
