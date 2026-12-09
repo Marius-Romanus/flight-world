@@ -14,7 +14,7 @@ const DUMP = '<kbd>{key:ballast}</kbd>'
 
 addStrings('es', {
   'guide.asw20.flight.tips': `
-    <li>La <b>velocidad</b> se lleva con la palanca y con los <b>flaps</b>: ~100 km/h para llegar lejos (fineza 42), ~85 para caer lo mínimo. La pérdida va de 60 a 73 km/h según el flap y el agua.</li>
+    <li>La <b>velocidad</b> se lleva con la palanca y con los <b>flaps</b>: ~100 km/h para llegar lejos (fineza 42), ~85 para caer lo mínimo. La pérdida va de 60 a 73 km/h con los flaps 4 y L, según el agua; con los de correr (3, 2 y 1) llega a 85.</li>
     <li><b>Flaps</b> (${FWD} adelante, ${BACK} atrás): <b>4</b> (+8°) para virar en térmica, hasta 80 km/h; <b>3</b> (0°) de 80 a 110; <b>2</b> (−6°) de 110 a 130; <b>1</b> (−9°) por encima.</li>
     <li><b>Tren arriba</b> al soltar el cable (${GEAR}): con la rueda fuera pierdes un 9 % de planeo.</li>
     <li>Con <b>agua</b> en las alas corre más entre térmicas y sube peor en ellas: todo 10-15 km/h más rápido. Si el día afloja, suéltala (${DUMP}).</li>
@@ -32,7 +32,7 @@ addStrings('es', {
 
 addStrings('en', {
   'guide.asw20.flight.tips': `
-    <li><b>Speed</b> is flown with the stick and the <b>flaps</b>: ~100 km/h to go far (42:1), ~85 for minimum sink. The stall is at 60 to 73 km/h depending on flap and water.</li>
+    <li><b>Speed</b> is flown with the stick and the <b>flaps</b>: ~100 km/h to go far (42:1), ~85 for minimum sink. The stall is at 60 to 73 km/h in flaps 4 and L, depending on water; in the cruising flaps (3, 2 and 1) it goes up to 85.</li>
     <li><b>Flaps</b> (${FWD} forward, ${BACK} back): <b>4</b> (+8°) for thermalling, up to 80 km/h; <b>3</b> (0°) from 80 to 110; <b>2</b> (−6°) from 110 to 130; <b>1</b> (−9°) above that.</li>
     <li><b>Gear up</b> once off the cable (${GEAR}): the wheel costs 9 % of the glide.</li>
     <li>With <b>water</b> in the wings it runs faster between thermals and climbs worse in them: fly everything 10-15 km/h faster. If the day weakens, dump it (${DUMP}).</li>

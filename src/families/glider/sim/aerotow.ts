@@ -166,6 +166,9 @@ export class Aerotow implements Launch {
   private clock = 0
   private highT = 0
   private sideT = 0
+  /** segundos seguidos fuera de sitio (alto, de lado): la remolcadora no avisa por un instante */
+  private highWarnT = 0
+  private sideWarnT = 0
   private upsetT = 0
   private wakeT = 0
   private brakeT = 0
@@ -231,7 +234,7 @@ export class Aerotow implements Launch {
     this.awayT = 0
     this.flew = false
     this.clock = 0
-    this.highT = this.sideT = this.upsetT = this.wakeT = this.brakeT = this.tipT = 0
+    this.highT = this.sideT = this.upsetT = this.wakeT = this.brakeT = this.tipT = this.highWarnT = this.sideWarnT = 0
     this.fishT = -1
     this.tipSaid = false
     this.lastWarn = -100
@@ -506,7 +509,10 @@ export class Aerotow implements Launch {
         this.release(ac, 'released', 'glider.tow.dropHigh')
         return
       }
-      if (this.vert > HIGH_WARN) this.warn(ac, 'glider.tow.warnHigh')
+      // (un segundo seguido ahí arriba: una racha mueve la senda de la remolcadora un par de metros, y por
+      // eso no se dice nada)
+      this.highWarnT = this.vert > HIGH_WARN ? this.highWarnT + dt : 0
+      if (this.highWarnT > 1) this.warn(ac, 'glider.tow.warnHigh')
       // muy de lado: lo mismo
       const sideBad = Math.abs(this.lat) > SIDE_DROP || Math.abs(tailSide) > 0.6 * auth
       this.sideT = sideBad ? this.sideT + dt : 0
@@ -515,7 +521,8 @@ export class Aerotow implements Launch {
         this.release(ac, 'released', 'glider.tow.dropSide')
         return
       }
-      if (Math.abs(this.lat) > SIDE_WARN) this.warn(ac, 'glider.tow.warnSide')
+      this.sideWarnT = Math.abs(this.lat) > SIDE_WARN ? this.sideWarnT + dt : 0
+      if (this.sideWarnT > 1) this.warn(ac, 'glider.tow.warnSide')
 
       // ---- la estela ----
       // Dos torbellinos de punta de ala (circulación Γ = W/(ρ·V·b'), separados b' = π/4 de la envergadura)
@@ -562,7 +569,7 @@ export class Aerotow implements Launch {
       }
     } else {
       this.upset *= Math.exp(-dt / 0.8)
-      this.highT = this.sideT = this.upsetT = this.brakeT = 0
+      this.highT = this.sideT = this.upsetT = this.brakeT = this.highWarnT = this.sideWarnT = 0
     }
     if (this.fishT >= 0) {
       this.fishT += dt
