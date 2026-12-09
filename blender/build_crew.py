@@ -659,6 +659,64 @@ def weigh_like(ob, src, arm):
     return skin_to(ob, arm)
 
 
+def weigh_smooth(ob, src, arm, k=12, passes=12, pin=()):
+    """Skin `ob` like the cloth under it, blended: the weights of its `k` nearest vertices of `src` (closer ones
+    count more), then evened out along `ob`'s own edges. Skinned like the single nearest vertex, a strap over a
+    fold (the lap belt in the crease between belly and thigh) took belly and thigh weights by turns and tore.
+    `pin`: (point, radius, bone): within `radius` of `point` the vertices go over, gradually, to that bone
+    alone (the end of a belt that is anchored to the seat, not to the leg beside it)."""
+    kd = KDTree(len(src.data.vertices))
+    for v in src.data.vertices:
+        kd.insert(v.co, v.index)
+    kd.balance()
+    names = [g.name for g in src.vertex_groups]
+    bones = {b.name for b in arm.data.bones}
+    W = []
+    for v in ob.data.vertices:
+        acc, tot = {}, 0.0
+        for _co, i, d in kd.find_n(v.co, k):
+            w = 1.0 / (d + 0.005)
+            tot += w
+            for e in src.data.vertices[i].groups:
+                n = names[e.group]
+                if n in bones and e.weight > 0.01:
+                    acc[n] = acc.get(n, 0.0) + w * e.weight
+        W.append({n: a / tot for n, a in acc.items()})
+    nb = [[] for _ in ob.data.vertices]
+    for e in ob.data.edges:
+        a, b = e.vertices
+        nb[a].append(b)
+        nb[b].append(a)
+    for _ in range(passes):
+        new = []
+        for i, w in enumerate(W):
+            acc = {n: x * 0.5 for n, x in w.items()}
+            for j in nb[i]:
+                for n, x in W[j].items():
+                    acc[n] = acc.get(n, 0.0) + x * 0.5 / len(nb[i])
+            new.append(acc if nb[i] else w)
+        W = new
+    for i, v in enumerate(ob.data.vertices):
+        for c, r, bone in pin:
+            f = max(0.0, min(1.0, 1.0 - (v.co - c).length / r))
+            f = f * f * (3 - 2 * f)
+            if f > 0:
+                W[i] = {n: x * (1 - f) for n, x in W[i].items()}
+                W[i][bone] = W[i].get(bone, 0.0) + f
+    ob.vertex_groups.clear()
+    groups = {}
+    for i, w in enumerate(W):
+        top = sorted(w.items(), key=lambda t: -t[1])[:4]
+        tot = sum(x for _n, x in top) or 1.0
+        for n, x in top:
+            if x / tot < 0.01:
+                continue
+            if n not in groups:
+                groups[n] = ob.vertex_groups.new(name=n)
+            groups[n].add([i], x / tot, 'REPLACE')
+    return skin_to(ob, arm)
+
+
 def weigh_rigid(ob, bone, arm):
     ob.vertex_groups.clear()
     ob.vertex_groups.new(name=bone).add([v.index for v in ob.data.vertices], 1.0, 'REPLACE')
@@ -945,33 +1003,55 @@ def build_harness(suit, arm):
     u, fw = torso_axes()
     keep = [w > 0.5 for w in region_weight(suit, TORSO + LEGS)]
     bvh = bvh_of(suit, keep)
-    # lap belt: across the hips, in the crease between belly and thighs, and down to the seat at both sides.
-    # It goes with the pelvis alone: copied from the suit, its ends would follow the thighs.
+    # lap belt: two taut halves, each from its anchor on the seat beside the hip, over the top of the thigh
+    # in the crease, to the buckle low on the belly; straight where nothing holds it up, lying on the body where
+    # it presses on it. (It used to be traced along the crease and run down the side of the hip: it came out
+    # creased and twisted, and fixed to the pelvis it floated off in an arc as soon as the legs left the bind
+    # pose.) Skinned like the cloth under it, blended, so it goes with the legs without tearing.
     lap = MB('lap')
     d = (-u - fw * 0.55).normalized()
     T = u * 0.065 + fw * 0.11
-    pts, nrm = trace(bvh, [(T - d * 0.7 + Y * (k * 0.02), d) for k in range(-13, 14)], lift=0.003, smooth=0)
-    mid = min(range(len(pts)), key=lambda i: abs(pts[i].y))
-    lo = hi = mid
-    while hi + 1 < len(pts) and (pts[hi + 1] - pts[hi]).length < 0.04:
-        hi += 1
-    while lo > 0 and (pts[lo - 1] - pts[lo]).length < 0.04:
-        lo -= 1
-    pts, nrm = pts[lo:hi + 1], nrm[lo:hi + 1]
-    for _ in range(2):
-        pts = [pts[0]] + [(pts[i - 1] + pts[i] * 2 + pts[i + 1]) / 4 for i in range(1, len(pts) - 1)] + [pts[-1]]
-    mid = min(range(len(pts)), key=lambda i: abs(pts[i].y))
-    buckle, bn = pts[mid].copy(), nrm[mid]
-    # (each end runs on to its anchor on the seat, down and back, facing the same way as on the hip: no twist)
-    down = (-u * 0.8 - fw * 0.6).normalized()
-    width = [0.046] * len(pts)
-    head = [pts[0] + down * 0.11 - Y * 0.012, pts[0] + down * 0.05 - Y * 0.006]
-    tail = [pts[-1] + down * 0.05 + Y * 0.006, pts[-1] + down * 0.11 + Y * 0.012]
-    strap(lap, head + pts + tail, [nrm[0]] * 2 + nrm + [nrm[-1]] * 2, [0.036, 0.042] + width + [0.042, 0.036], 0.003,
-          'Crew_Harness')
+    h = bvh.ray_cast(T - d * 0.7, d, 2.0)
+    buckle = (h[0] if h[0] is not None else T) - d * 0.006
+    bn = -d
+    bones = arm.data.bones
+    inner = (bones['thigh_l'].head_local + bones['thigh_r'].head_local) * 0.5 + u * 0.08
+
+    def outward(q, n):
+        n = n.normalized()
+        return n if n.dot(q - inner) >= 0 else -n
+
+    def taut(a, b, n=16, lift=0.006):
+        pts = [a.lerp(b, k / n) for k in range(n + 1)]
+        for _ in range(40):
+            for k in range(1, n):
+                p = (pts[k - 1] + pts[k + 1]) * 0.5
+                q, nn, _i, _d = bvh.find_nearest(p)
+                if q is not None:
+                    nn = outward(q, nn)
+                    if (p - q).dot(nn) < lift:
+                        p = q + nn * lift
+                pts[k] = p
+        nrm = []
+        for p in pts:
+            q, nn, _i, _d = bvh.find_nearest(p)
+            nrm.append(outward(q, nn) if q is not None else bn)
+        # (the ribbon does not twist along a straight strap: normals smoothed)
+        for _ in range(4):
+            nrm = [nrm[0]] + [(nrm[k - 1] + nrm[k] * 2 + nrm[k + 1]).normalized() for k in range(1, n)] + [nrm[-1]]
+        return pts, nrm
+    anchors = []
+    for sy in (1.0, -1.0):
+        hip = bones['thigh_l' if sy > 0 else 'thigh_r'].head_local
+        anchor = hip + Y * sy * 0.11 - u * 0.05 - fw * 0.04
+        anchors.append(anchor)
+        pts, nrm = taut(anchor, buckle + Y * sy * 0.02)
+        strap(lap, pts, nrm, [0.04] + [0.046] * (len(pts) - 1), 0.003, 'Crew_Harness')
     lap.cyl(buckle + bn * 0.002, buckle + bn * 0.013, 0.031, 'Crew_Buckle', n=24)
     lap.cyl(buckle + bn * 0.013, buckle + bn * 0.016, 0.013, 'Crew_Harness', n=16)
-    lap = weigh_rigid(lap.finish(sharp_angle=40), 'pelvis', arm)
+    # (the end at the seat goes with the pelvis, the seat: with the cloth under it, the thigh's, it swung up the
+    # side of the leg as soon as the knee rose)
+    lap = weigh_smooth(lap.finish(sharp_angle=40), suit, arm, pin=[(a, 0.14, 'pelvis') for a in anchors])
     # shoulder straps: from the buckle up the chest, over the shoulder and down the back
     mb = MB('straps')
     for sy in (1.0, -1.0):
