@@ -1,3 +1,6 @@
+// (antes que nada: lo que deja otro juego al pasar a este desde su portada, antes de que se lean el
+// idioma y los ajustes; src/core/handoff.ts)
+import './core/handoff.ts'
 // (lo primero: envuelve fetch antes de que nada pida datos, y avisa si un bloqueador corta los del mapa)
 import './core/net/netWatch.ts'
 // (lo segundo: las familias de aparatos se apuntan en el catálogo antes de que nadie lo consulte)
@@ -38,7 +41,7 @@ import { WeatherSystem } from './core/fx/WeatherSystem.ts'
 import { AircraftView, SHADOW_ONLY_LAYER } from './core/aircraft/AircraftView.ts'
 import { BEAM } from './core/aircraft/AircraftLights.ts'
 import { aircraftById, aircraftName, aircraftNote, aircraftUrl, hangar } from './core/aircraft/catalog.ts'
-import { setEdition } from './core/edition.ts'
+import { setEdition, setEditions } from './core/edition.ts'
 import { DEFAULT_EDITION, EDITIONS } from './editions.ts'
 import { liveryOf } from './core/aircraft/liveries.ts'
 import { Input } from './core/input/Input.ts'
@@ -88,6 +91,7 @@ const DEV = import.meta.env.DEV
 // aparatos salen en el hangar, el nombre de la barra de arriba y el título de la página.
 const EDITION = EDITIONS[(import.meta.env.VITE_EDITION as string | undefined) ?? DEFAULT_EDITION] ?? EDITIONS[DEFAULT_EDITION]
 setEdition(EDITION)
+setEditions(Object.values(EDITIONS))
 // (los títulos de todas las ediciones entran en la lista de textos que traducir: `keyed` en i18n.ts)
 for (const e of Object.values(EDITIONS)) if (e.title) keyed(`edition.${e.id}.title`, e.title)
 const editionTitle = EDITION.title

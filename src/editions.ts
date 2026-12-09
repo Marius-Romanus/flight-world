@@ -19,6 +19,7 @@ export const EDITIONS: Record<string, Edition> = {
     name: 'Autogiro',
     icon: 'src-tauri/icons/app-icon.svg',
     families: ['gyro'],
+    download: 'https://github.com/Marius-Romanus/autogiro#readme',
     ready: true,
   },
   // El juego de Steam: uno solo con todas las familias dentro, y cada familia se compra aparte
@@ -52,7 +53,8 @@ export const EDITIONS: Record<string, Edition> = {
     title: { es: 'Planeador · Simulador sobre el mundo real', en: 'Planeador · Glider simulator over the real world' },
     icon: 'src-tauri/icons/planeador/app-icon.svg',
     families: ['glider'],
-    // (ya tiene un planeador que volar: se puede compilar su versión web; su instalador aún no existe)
+    // (ya tiene un planeador que volar: se puede compilar su versión web; su instalador aún no existe.
+    // Cuando se publique, `download` con su página para que Autogiro lo anuncie en su portada)
     ready: true,
   },
   ultraligero: {

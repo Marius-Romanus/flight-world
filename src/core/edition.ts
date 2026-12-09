@@ -25,11 +25,27 @@ export interface Edition {
    * edición con varios juegos (src/core/menu/gamePicker.ts). Quitarla de aquí es dejar de anunciarla.
    */
   soon?: FamilyId[]
+  /**
+   * Página de descarga de su versión libre (la de GitHub). Con ella, los demás juegos de GitHub lo
+   * anuncian en su portada «elige tu juego» con «Descargar» (src/core/menu/gamesUi.ts); sin ella solo
+   * sale en la de quien ya lo tenga instalado.
+   */
+  download?: string
   /** false: todavía no tiene aparatos que volar; no se compila para publicar */
   ready: boolean
 }
 
 let current: Edition | null = null
+let all: Edition[] = []
+
+/** Todas las ediciones (src/editions.ts, que el núcleo no importa: las pasa src/main.ts). */
+export function setEditions(list: Edition[]): void {
+  all = list
+}
+
+export function editions(): Edition[] {
+  return all
+}
 
 export function setEdition(e: Edition): void {
   current = e

@@ -45,7 +45,16 @@ function silhouette(path: string, prefix: string, attrs = ''): string {
  */
 function editionIcon(): { favicon: string; logo: string } {
   const favicon = `data:image/svg+xml,${encodeURIComponent(iconSvg(ed.icon).replace(/ data-logo="[^"]*"/, ''))}`
-  if (ed.families.length === 1) return { favicon, logo: silhouette(ed.icon, 'm-logo-') }
+  if (ed.families.length === 1) {
+    // (y, ocultas, las de los demás juegos de una sola familia: las enseña la portada «elige tu juego»
+    // de los juegos de GitHub, src/core/menu/gamesUi.ts)
+    const f = ed.families[0]
+    const others = Object.values(EDITIONS)
+      .filter((e) => e.ready && e.families.length === 1 && e.families[0] !== f)
+      .map((e) => silhouette(e.icon, `m-logo-${e.families[0]}-`, ` data-family="${e.families[0]}"`))
+    const spare = others.length ? `<span class="m-logos-spare" hidden>${others.join('')}</span>` : ''
+    return { favicon, logo: silhouette(ed.icon, 'm-logo-', ` data-family="${f}"`) + spare }
+  }
   const logos = ed.families.map((f) => {
     const own = Object.values(EDITIONS).find((e) => e.families.length === 1 && e.families[0] === f)
     if (!own) throw new Error(`No hay ninguna edición que traiga solo la familia «${f}»: falta su icono (src/editions.ts)`)
@@ -63,7 +72,9 @@ function edition(): Plugin {
     },
     transformIndexHtml(html) {
       const icon = editionIcon()
-      html = html.replace('<!-- edition:favicon -->', `<link rel="icon" href="${icon.favicon}" />`).replace('<!-- edition:logo -->', icon.logo)
+      // (`<meta name="edition">`: la lee src/core/handoff.ts antes de que arranque nada)
+      html = html.replace('<!-- edition:favicon -->', `<meta name="edition" content="${ed.id}" />
+    <link rel="icon" href="${icon.favicon}" />`).replace('<!-- edition:logo -->', icon.logo)
       if (!ed.title) return html
       return html.replace(/<title>[^<]*<\/title>/, `<title>${ed.title.es}</title>`).replace('<div id="brand">AUTOGIRO</div>', `<div id="brand">${ed.name.toUpperCase()}</div>`)
     },

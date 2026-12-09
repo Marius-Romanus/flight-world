@@ -14,6 +14,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod catastro;
+mod games;
 mod hidpads;
 mod meteo;
 mod rooms;
@@ -107,8 +108,9 @@ fn main() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        // Ajustes › Realidad virtual: otro programa del visor (xr.rs)
-        .invoke_handler(tauri::generate_handler![xr::xr_runtime])
+        // Ajustes › Realidad virtual: otro programa del visor (xr.rs); portada «elige tu juego» de los
+        // juegos de GitHub: cuáles hay instalados y pasar de uno a otro (games.rs)
+        .invoke_handler(tauri::generate_handler![xr::xr_runtime, games::games_list, games::games_launch])
         .setup(|app| {
             // versión nueva en GitHub → lo pregunta (updates.rs); también si el juego no arranca.
             // En Steam no: de actualizar se encarga Steam.
@@ -178,6 +180,8 @@ fn game_window(app: &App, port: u16, steam: serde_json::Value) -> Result<(), Box
         "xr": xr::setup(app.handle()),
         // compilación de Steam con Steam abierto: nombre, id y clave de las rutas /steam (steam.rs)
         "steam": steam,
+        // abierto desde la portada de otro juego: lo que este le deja (games.rs, src/core/handoff.ts)
+        "handoff": games::take_handoff(app.handle()),
     });
     let init = format!("window.__AUTOGIRO_APP__ = Object.freeze({info});\n{PAGE_JS}");
 

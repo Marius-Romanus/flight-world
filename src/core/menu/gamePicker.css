@@ -116,6 +116,11 @@ body:has(#gamePicker:not([hidden])) #loading {
   border-color: rgba(255, 255, 255, 0.4);
   color: rgba(255, 255, 255, 0.55);
 }
+/* (juego de GitHub sin instalar: el cartel apagado, sin candado; src/core/menu/gamesUi.ts) */
+#menu .gp-card.download .gp-sign {
+  border-color: rgba(255, 255, 255, 0.4);
+  color: rgba(255, 255, 255, 0.55);
+}
 #menu .gp-card.try .gp-sign::after,
 #menu .gp-card.locked .gp-sign::after {
   content: '';

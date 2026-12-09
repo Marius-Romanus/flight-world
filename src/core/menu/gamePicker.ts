@@ -26,6 +26,10 @@ addStrings('es', {
   'picker.gift': 'Trae un aparato para probarlo',
   'picker.mp': 'En multijugador vuelan juntos todos los juegos, tenga cada uno el que tenga.',
   'picker.change': 'Cambiar de juego',
+  'picker.download': 'Descargar',
+  'picker.notInstalled': 'Sin instalar',
+  'picker.opening': 'Abriendo {game}…',
+  'picker.openFail': 'No se ha podido abrir {game}.',
 })
 addStrings('en', {
   'picker.title': 'Choose your game',
@@ -39,6 +43,10 @@ addStrings('en', {
   'picker.gift': 'Comes with one aircraft to try',
   'picker.mp': 'In multiplayer all the games fly together, whichever one each player owns.',
   'picker.change': 'Change game',
+  'picker.download': 'Download',
+  'picker.notInstalled': 'Not installed',
+  'picker.opening': 'Opening {game}…',
+  'picker.openFail': 'Could not open {game}.',
 })
 addStrings('pt', {
   'picker.title': 'Escolhe o teu jogo',
@@ -52,6 +60,10 @@ addStrings('pt', {
   'picker.gift': 'Traz uma aeronave para experimentar',
   'picker.mp': 'No multijogador todos os jogos voam juntos, tenha cada um o que tiver.',
   'picker.change': 'Mudar de jogo',
+  'picker.download': 'Descarregar',
+  'picker.notInstalled': 'Não instalado',
+  'picker.opening': 'A abrir {game}…',
+  'picker.openFail': 'Não foi possível abrir {game}.',
 })
 addStrings('it', {
   'picker.title': 'Scegli il tuo gioco',
@@ -65,6 +77,10 @@ addStrings('it', {
   'picker.gift': 'Include un velivolo da provare',
   'picker.mp': 'In multigiocatore tutti i giochi volano insieme, qualunque sia quello di ciascuno.',
   'picker.change': 'Cambia gioco',
+  'picker.download': 'Scarica',
+  'picker.notInstalled': 'Non installato',
+  'picker.opening': 'Apertura di {game}…',
+  'picker.openFail': 'Impossibile aprire {game}.',
 })
 addStrings('fr', {
   'picker.title': 'Choisissez votre jeu',
@@ -78,6 +94,10 @@ addStrings('fr', {
   'picker.gift': 'Avec un appareil à essayer',
   'picker.mp': 'En multijoueur, tous les jeux volent ensemble, quel que soit celui que chacun possède.',
   'picker.change': 'Changer de jeu',
+  'picker.download': 'Télécharger',
+  'picker.notInstalled': 'Non installé',
+  'picker.opening': 'Ouverture de {game}…',
+  'picker.openFail': 'Impossible d’ouvrir {game}.',
 })
 addStrings('de', {
   'picker.title': 'Wähle dein Spiel',
@@ -91,13 +111,19 @@ addStrings('de', {
   'picker.gift': 'Mit einem Fluggerät zum Ausprobieren',
   'picker.mp': 'Im Mehrspielermodus fliegen alle Spiele zusammen, egal, welches jemand besitzt.',
   'picker.change': 'Spiel wechseln',
+  'picker.download': 'Herunterladen',
+  'picker.notInstalled': 'Nicht installiert',
+  'picker.opening': '{game} wird geöffnet …',
+  'picker.openFail': '{game} konnte nicht geöffnet werden.',
 })
 
 /**
  * Cómo está un juego para el jugador: lo tiene (o no hay nada que comprar) · no lo tiene, pero trae un
  * aparato que se puede volar sin tenerlo · no lo tiene · la tienda no está abierta y no se sabe qué tiene.
+ * En los juegos de GitHub (src/core/menu/gamesUi.ts), además: es otro juego instalado en el ordenador
+ * (entrar es abrirlo) · es otro juego que no está instalado (entrar es ir a su página de descarga).
  */
-export type GameState = 'owned' | 'try' | 'locked' | 'closed'
+export type GameState = 'owned' | 'try' | 'locked' | 'closed' | 'installed' | 'download'
 
 export interface PickerHooks {
   /** nombre del juego entero (el de la edición) */
@@ -115,6 +141,10 @@ export interface PickerHooks {
   enter(id: FamilyId): void
   /** abre la tienda en ese juego */
   buy(id: FamilyId): void
+  /** nombre de ese juego en su tarjeta (si no, el de la familia: «Autogiros») */
+  name?(id: FamilyId): string
+  /** false: sin el icono del juego entero en la cabecera (los de GitHub no tienen uno común) */
+  icon?: boolean
 }
 
 let hooks: PickerHooks | null = null
@@ -140,7 +170,7 @@ const FIT = 13
 
 /** La silueta del cartel de ese juego: copia de la que la compilación deja en la cabecera del menú. */
 function logo(id: FamilyId): SVGElement | null {
-  const src = document.querySelector<SVGElement>(`#menu .m-logos .m-logo[data-family="${id}"]`)
+  const src = document.querySelector<SVGElement>(`#menu .m-logo[data-family="${id}"]`)
   if (!src) return null
   const svg = src.cloneNode(true) as SVGElement
   svg.setAttribute('class', 'gp-logo')
@@ -175,7 +205,7 @@ function card(h: PickerHooks, id: FamilyId): HTMLElement | null {
   if (svg) sign.appendChild(svg)
   c.appendChild(sign)
 
-  c.appendChild(nameOf(familyName(fam)))
+  c.appendChild(nameOf(h.name?.(id) ?? familyName(fam)))
   c.appendChild(el('p', 'gp-line', familiesTagline([id])[getLang()]))
   const n = h.count(id)
   const meta = [n === 1 ? t('picker.count1') : t('picker.count', { n })]
@@ -187,10 +217,12 @@ function card(h: PickerHooks, id: FamilyId): HTMLElement | null {
     c.appendChild(el('p', 'gp-state', t('store.locked')))
     if (state === 'try') c.appendChild(el('p', 'gp-gift', t('picker.gift')))
   }
+  if (state === 'download') c.appendChild(el('p', 'gp-state', t('picker.notInstalled')))
 
   const acts = el('div', 'gp-acts')
   const enter = () => h.enter(id)
-  if (state === 'owned') acts.appendChild(button('gp-go', t('picker.play'), 'go', enter))
+  if (state === 'owned' || state === 'installed') acts.appendChild(button('gp-go', t('picker.play'), 'go', enter))
+  else if (state === 'download') acts.appendChild(button('gp-go', t('picker.download'), 'go', enter))
   else if (state === 'try') acts.append(button('gp-go', t('picker.try'), 'go', enter), button('gp-alt', t('store.get'), 'buy', () => h.buy(id)))
   else if (state === 'locked') acts.append(button('gp-go', t('store.get'), 'buy', () => h.buy(id)), button('gp-alt', t('picker.look'), 'go', enter))
   else acts.appendChild(button('gp-go', t('picker.look'), 'go', enter))
@@ -293,6 +325,27 @@ function onKey(e: KeyboardEvent): void {
   next.querySelector<HTMLButtonElement>('.gp-acts button')?.focus()
 }
 
+/**
+ * El nombre de la cabecera del menú pasa a ser el botón que lleva a la portada (con su flechita). Una
+ * vez, después de `setupGamePicker`.
+ */
+export function setupGameSwitch(): void {
+  const brand = document.querySelector<HTMLElement>('#menu .m-brand')
+  if (!brand || brand.classList.contains('gp-switch')) return
+  brand.classList.add('gp-switch')
+  brand.setAttribute('role', 'button')
+  brand.tabIndex = 0
+  brand.title = t('picker.change')
+  brand.addEventListener('click', () => openGamePicker())
+  brand.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return
+    // (que Intro no llegue al menú: ahí es «Volar»)
+    e.preventDefault()
+    e.stopPropagation()
+    openGamePicker()
+  })
+}
+
 /** Monta la portada dentro del menú (cerrada). Una vez, con el menú ya montado. */
 export function setupGamePicker(h: PickerHooks): void {
   const menu = document.getElementById('menu')
@@ -308,7 +361,7 @@ export function setupGamePicker(h: PickerHooks): void {
   const inner = el('div', 'gp-in')
   const head = el('header', 'gp-head')
   // (el icono del juego entero: el de la pestaña, que pone la compilación)
-  const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.href
+  const icon = h.icon === false ? null : document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.href
   if (icon) {
     const img = el('img', 'gp-icon')
     img.src = icon

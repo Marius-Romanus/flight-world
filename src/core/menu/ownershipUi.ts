@@ -20,7 +20,8 @@ import { addStrings, applyI18n, getLang, LANGS, onLangChange, setLang, t, type L
 import { onSteamEvent, steam, steamStore } from '../net/steamRooms.ts'
 import { canFly, onOwnedChange, ownedOf, owns, setOwned } from '../ownership.ts'
 import { STORE_BUILD } from '../store.ts'
-import { closeGamePicker, drawGamePicker, openGamePicker, setupGamePicker, type GameState } from './gamePicker.ts'
+import { closeGamePicker, drawGamePicker, openGamePicker, setupGamePicker, setupGameSwitch, type GameState } from './gamePicker.ts'
+import { setupInstalledGames } from './gamesUi.ts'
 
 // (`{family}` es el nombre del juego dentro de Flight World: «Autogiros», «Planeadores»)
 addStrings('es', {
@@ -305,20 +306,7 @@ function buildGames(h: OwnershipHooks): void {
       else void steamStore(id)
     },
   })
-  const brand = document.querySelector<HTMLElement>('#menu .m-brand')
-  if (brand) {
-    brand.classList.add('gp-switch')
-    brand.setAttribute('role', 'button')
-    brand.tabIndex = 0
-    brand.addEventListener('click', () => openGamePicker())
-    brand.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' && e.key !== ' ') return
-      // (que Intro no llegue al menú: ahí es «Volar»)
-      e.preventDefault()
-      e.stopPropagation()
-      openGamePicker()
-    })
-  }
+  setupGameSwitch()
   // el aparato lo cambia el menú por su cuenta (una tarjeta, la escuela): el juego va detrás
   $('aircraft')?.addEventListener('change', () => queueMicrotask(syncGame))
 }
@@ -340,6 +328,8 @@ export function setupOwnershipUi(h: OwnershipHooks): void {
   draw()
   // al arrancar, lo primero es elegir juego
   if (many()) openGamePicker()
+  // juego de GitHub: los demás que haya instalados en el ordenador (gamesUi.ts)
+  else setupInstalledGames(h.toast)
   onLangChange(() => draw())
   onOwnedChange(() => {
     draw()
