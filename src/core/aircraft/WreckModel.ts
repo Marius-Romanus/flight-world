@@ -12,7 +12,7 @@
 
 import { BufferAttribute, BufferGeometry, Group, Matrix3, Matrix4, Mesh, Object3D, Quaternion, Vector3, type Material } from 'three'
 import type { AircraftView } from './AircraftView.ts'
-import { BLADE_CUTS, BLADE_SIDES, bladeCuts, classifyAirframe, GENERIC_ZONES, PROP_HUB_R, WRECK_GEOM as GEOM, type PartGroup, type WreckZones } from '../sim/wreck/parts.ts'
+import { BLADE_CUTS, BLADE_SIDES, bladeCuts, classifyAirframe, classifyWing, GENERIC_ZONES, PROP_HUB_R, WRECK_GEOM as GEOM, type PartGroup, type WingZones, type WreckZones } from '../sim/wreck/parts.ts'
 import type { PartShapes, WheelShape } from '../sim/wreck/shapes.ts'
 
 interface PieceSrc {
@@ -54,6 +54,8 @@ export class WreckModel {
   private propZone: { x: number; y: number; z: number; r: number; tractor: boolean } | null = null
   /** zonas del fuselaje del aparato cargado (tren, mástil, cola, tramos de la góndola) */
   private zones: WreckZones = GENERIC_ZONES
+  /** ala fija: sus zonas (alas, botalón, deriva, estabilizador); null en un autogiro */
+  private wing: WingZones | null = null
   private preparedFor: Object3D | null = null
   /** grupos de la escena del accidente, por pieza */
   private partGroups = new Map<string, Group>()
@@ -182,6 +184,7 @@ export class WreckModel {
     // rotor: eje de envergadura (el más largo en el plano del disco)
     const vis = view.vis
     this.zones = vis.wreck ?? GENERIC_ZONES
+    this.wing = vis.wingWreck ?? null
     this.rotorBlades = vis.rotorBlades
     this.cuts = bladeCuts(vis.rotorR)
     this.propBlades = vis.propBlades
@@ -268,11 +271,13 @@ export class WreckModel {
           if (part === 'pod') {
             // fuera del disco de la hélice (si no, la hélice chocaría con su propio fuselaje)
             const pz = this.propZone
-            if (pz?.tractor) {
+            if (this.wing) {
+              // (sin hélice: nada que apartar)
+            } else if (pz?.tractor) {
               if (x > pz.x - 0.25 && x < pz.x + 0.2 && Math.hypot(y - pz.y, z - pz.z) < pz.r + 0.06) continue
             } else if (x > -1.76 && x < -1.36 && Math.hypot(y - GEOM.prop.y, z - GEOM.prop.z) < GEOM.propRadius + 0.06) continue
             let s = 0
-            const slabs = this.zones.podSlabs
+            const slabs = this.wing?.podSlabs ?? this.zones.podSlabs
             while (s < slabs.length - 2 && x > slabs[s + 1]) s++
             pushPt('pod', s, x, y, z)
           } else pushPt(part, 0, x, y, z)
@@ -289,7 +294,7 @@ export class WreckModel {
   private classify(group: PartGroup, top: string, x: number, y: number, z: number, wheel?: WheelShape): string {
     switch (group) {
       case 'airframe':
-        return classifyAirframe(x, y, z, top, this.zones)
+        return this.wing ? classifyWing(x, y, z, top, this.wing) : classifyAirframe(x, y, z, top, this.zones)
       case 'rotor': {
         const cuts = this.cuts
         if (this.rotorBlades > 2) {
@@ -389,7 +394,7 @@ export class WreckModel {
     }
     const def = (c: Vector3, r: number, hw: number): WheelShape => ({ center: c, radius: r, halfWidth: hw, axis: new Vector3(0, 0, 1) })
     // piezas sin geometría propia en este modelo: no se quedan sin forma
-    if (!hulls.get('mast')?.length) hulls.set('mast', [boxCloud(-0.45, -0.17, 0.4, 1.6, -0.07, 0.07)])
+    if (!this.wing && !hulls.get('mast')?.length) hulls.set('mast', [boxCloud(-0.45, -0.17, 0.4, 1.6, -0.07, 0.07)])
     return {
       hulls,
       hub: hub.lengthSq() > 0 ? hub : GEOM.hub.clone(),

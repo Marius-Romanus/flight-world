@@ -713,6 +713,11 @@ export interface Settings {
    */
   failures: 'none' | 'drill' | 'real'
   failRandom: boolean
+  /**
+   * Roturas en vuelo (sim/structure.ts): con más carga o velocidad de la que aguanta, el aparato revienta
+   * en el aire y cae en pedazos. Sin ellas, solo los avisos.
+   */
+  breakup: boolean
   /** id del modelo 3D en src/core/aircraft/catalog.ts */
   aircraft: string
   hour: number // hora local (decimal)
@@ -815,6 +820,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fuelPct: 100,
   failures: 'none',
   failRandom: false,
+  breakup: true,
   aircraft: 'ela07',
   hour: 11,
   dayOfYear: 140,

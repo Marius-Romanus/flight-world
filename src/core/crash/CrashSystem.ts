@@ -9,7 +9,7 @@ import type { CrashInfo, FlightModel } from '../sim/flight.ts'
 import { MODEL_CG as CG } from '../sim/airframe.ts'
 import { t } from '../i18n.ts'
 import { loadRapier, rapierReady, Wreck, WRECK_DT, type Impact } from '../sim/wreck/Wreck.ts'
-import { fallbackShapes } from '../sim/wreck/shapes.ts'
+import { fallbackShapes, fallbackWingShapes } from '../sim/wreck/shapes.ts'
 import { GENERIC_WRECK, makePartDefs, type PartDef } from '../sim/wreck/parts.ts'
 import { WreckModel } from '../aircraft/WreckModel.ts'
 import type { AircraftView } from '../aircraft/AircraftView.ts'
@@ -34,6 +34,11 @@ export interface CrashWorld {
   /** ¿está el punto dentro de la copa de un árbol? */
   inFoliage?: (p: Vector3) => boolean
   /**
+   * Troncos de los árboles a menos de `r` m (en horizontal) de `center` (mundo): pie y arranque de la copa
+   * (Y mundo), posición y radio. Para los restos son sólidos; la copa solo frena (`inFoliage`).
+   */
+  trunksNear?: (center: Vector3, r: number) => Array<{ x: number; z: number; y0: number; y1: number; r: number }>
+  /**
    * Profundidad del agua en (x, z) (m; 0 en tierra). Donde hay agua, `heightAt` es su superficie y el
    * suelo de los restos es el fondo, la profundidad más abajo.
    */
@@ -49,8 +54,9 @@ export interface AircraftState {
   omega: Vector3
 }
 
-// (con tres palas de rotor, para que también estén las del Cierva)
-const DEFS = new Map<string, PartDef>(makePartDefs({ ...GENERIC_WRECK, blades: 3 }).map((d) => [d.id, d]))
+// piezas para los efectos (masa, material, abolladuras): las del autogiro, con tres palas de rotor
+// para que también estén las del Cierva; las de un ala fija, las suyas (`begin`)
+const GYRO_DEFS = new Map<string, PartDef>(makePartDefs({ ...GENERIC_WRECK, blades: 3 }).map((d) => [d.id, d]))
 /**
  * Incendio del depósito según la deceleración máxima en el asiento (g, promedio de
  * 50 ms): por debajo de FIRE_G0 nunca, por encima de FIRE_G1 siempre, y en medio
@@ -109,6 +115,7 @@ export class CrashSystem {
   private fire = 0
   /** tirada de este accidente para el incendio (0..1) */
   private fireRoll = 1
+  private defs = GYRO_DEFS
   private readonly podV = new Vector3()
   private podVSet = false
 
@@ -276,7 +283,8 @@ export class CrashSystem {
     const spec = ac.wreckSpec?.()
     const rotor = ac.rotor
     const eng = ac.af.engine
-    if (!spec || !rotor || !ac.hubBody || !eng) return false
+    // (un ala fija no necesita rotor ni motor; un autogiro, sí)
+    if (!spec || (!spec.wing && (!rotor || !ac.hubBody || !eng))) return false
     this.reset(false)
     this.prepare(view)
     this.world = world
@@ -291,16 +299,22 @@ export class CrashSystem {
     }
     let shapes = this.model.shapes(view)
     if (!shapes) {
-      const qi = st.quat.clone().invert()
-      shapes = fallbackShapes(rotor.normal.clone().applyQuaternion(qi), new Vector3(1, 0, 0), 0, ac.noseSteer, ac.hubBody.clone().add(CG), spec)
+      if (spec.wing) shapes = fallbackWingShapes(spec.wing)
+      else {
+        const qi = st.quat.clone().invert()
+        shapes = fallbackShapes(rotor!.normal.clone().applyQuaternion(qi), new Vector3(1, 0, 0), 0, ac.noseSteer, ac.hubBody!.clone().add(CG), spec)
+      }
     }
+    this.defs = spec.wing ? new Map(makePartDefs(spec).map((d) => [d.id, d])) : GYRO_DEFS
     const cause = ac.crash.cause
-    const preBreak: string[] = [...extraBreak]
-    if (cause === 'gear') preBreak.push(/izquierda/.test(ac.crash.part ?? '') ? 'gearL' : 'gearR')
-    if (cause === 'nose') preBreak.push('noseFork')
-    if (cause === 'flapping') preBreak.push('rotor')
+    const preBreak: string[] = [...extraBreak, ...(ac.crash.breaks ?? [])]
+    if (!spec.wing) {
+      if (cause === 'gear') preBreak.push(/izquierda/.test(ac.crash.part ?? '') ? 'gearL' : 'gearR')
+      if (cause === 'nose') preBreak.push('noseFork')
+      if (cause === 'flapping') preBreak.push('rotor')
+    }
     const rpm2rad = (2 * Math.PI) / 60
-    const gear = eng.gear
+    const gear = eng?.gear ?? 1
     const propOmega = (ac.engineRpm / gear) * rpm2rad
     const crankOmega = Math.max(50, ac.engineRpm * rpm2rad)
     this.engineOffT = 0.5
@@ -310,9 +324,9 @@ export class CrashSystem {
         quat: st.quat.clone(),
         vel: st.vel.clone(),
         omegaBody: st.omega.clone(),
-        rotorOmega: rotor.omega,
+        rotorOmega: rotor?.omega ?? 0,
         propOmega: ac.engineOn || ac.engineRpm > 200 ? propOmega : 0,
-        propTorque: ac.engineOn ? Math.min(400 * (eng.torquePeak / 128), (ac.enginePower / crankOmega) * gear) : 0,
+        propTorque: ac.engineOn && eng ? Math.min(400 * (eng.torquePeak / 128), (ac.enginePower / crankOmega) * gear) : 0,
         mass: ac.mass,
         rho,
         wind,
@@ -341,8 +355,10 @@ export class CrashSystem {
     this.still = 0
     this.timeScale = 1
     this.updateHint()
-    rotor.thrust = 0
-    rotor.teeterHit = 0
+    if (rotor) {
+      rotor.thrust = 0
+      rotor.teeterHit = 0
+    }
     ac.warnings.length = 0
     return true
   }
@@ -375,8 +391,36 @@ export class CrashSystem {
       w.setGround((x, z) => cache.get(sample(x, z))!, lx, lz, size, cells)
       if (world.waterAt) w.setWater((x, z) => water.get(sample(x, z)) ?? null, lx, lz, size, cells)
     }
-    const tris = this.collectTriangles(world, c, 55, 45)
+    const tris = this.withTrunks(world, c, 55, this.collectTriangles(world, c, 55, 45))
     w.setObstacles(tris, lx, lz)
+  }
+
+  /** Añade a la malla de obstáculos los troncos de alrededor, como prismas de ocho caras (marco local). */
+  private withTrunks(world: CrashWorld, center: Vector3, half: number, tris: Float32Array | null): Float32Array | null {
+    const list = world.trunksNear?.(center, half) ?? []
+    if (!list.length) return tris
+    const o = this.origin
+    const out: number[] = tris ? Array.from(tris) : []
+    const N = 8
+    for (const t of list.slice(0, 400)) {
+      const x = t.x - o.x
+      const z = t.z - o.z
+      const y0 = t.y0 - o.y
+      const y1 = t.y1 - o.y
+      for (let i = 0; i < N; i++) {
+        const a0 = (i / N) * 2 * Math.PI
+        const a1 = ((i + 1) / N) * 2 * Math.PI
+        const xa = x + Math.cos(a0) * t.r
+        const za = z + Math.sin(a0) * t.r
+        const xb = x + Math.cos(a1) * t.r
+        const zb = z + Math.sin(a1) * t.r
+        // cara lateral (dos triángulos) y tapa de arriba
+        out.push(xa, y0, za, xb, y0, zb, xb, y1, zb)
+        out.push(xa, y0, za, xb, y1, zb, xa, y1, za)
+        out.push(x, y1, z, xa, y1, za, xb, y1, zb)
+      }
+    }
+    return new Float32Array(out)
   }
 
   /** Triángulos de las mallas del escenario dentro de la caja (coordenadas locales del accidente). */
@@ -558,7 +602,7 @@ export class CrashSystem {
   /** Solo la malla de obstáculos (más barata que el suelo). */
   private w_obstacles(center: Vector3): void {
     const w = this.wreck!
-    const tris = this.collectTriangles(this.world!, center, 55, 45)
+    const tris = this.withTrunks(this.world!, center, 55, this.collectTriangles(this.world!, center, 55, 45))
     w.setObstacles(tris, center.x - this.origin.x, center.z - this.origin.z)
   }
 
@@ -590,7 +634,7 @@ export class CrashSystem {
     let tumble = 0
     let tumbleDist = 1e9
     for (const a of agg.values()) {
-      const d = DEFS.get(a.part)
+      const d = this.defs.get(a.part)
       if (!d) continue
       const im = a.best
       const pW = _v.copy(im.point).add(this.origin)
@@ -684,7 +728,7 @@ export class CrashSystem {
     this.audio.setTumble(tumble, tumbleDist)
     for (const b of w.breaks) {
       const pW = _v.copy(b.point).add(this.origin)
-      const d = DEFS.get(b.id)
+      const d = this.defs.get(b.id)
       const metal = !d || d.material === 'metal'
       this.audio.snap(Math.min(2, b.ratio), camera.position.distanceTo(pW), metal)
       // (sobre el agua no hay polvo que levantar)

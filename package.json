@@ -21,7 +21,7 @@
     "fdm-test:ela10": "node --experimental-strip-types tools/fdm-validate.ts af=ela10 && node --experimental-strip-types tools/fdm-scenarios.ts af=ela10",
     "fdm-test:cierva": "node --experimental-strip-types tools/fdm-validate.ts af=cierva && node --experimental-strip-types tools/fdm-scenarios.ts af=cierva",
     "fdm-test:all": "node tools/fdm-all.mjs",
-    "crash-test": "node --experimental-strip-types tools/crash-test.ts && node --experimental-strip-types tools/crash-test-3blade.ts",
+    "crash-test": "node --experimental-strip-types tools/crash-test.ts && node --experimental-strip-types tools/crash-test-3blade.ts && node --experimental-strip-types tools/crash-test-glider.ts af=ask21 && node --experimental-strip-types tools/crash-test-glider.ts af=asw20",
     "water-test": "node --experimental-strip-types tools/water-test.ts",
     "glider-test": "node --experimental-strip-types tools/glider-validate.ts && node --experimental-strip-types tools/glider-launch.ts && node --experimental-strip-types tools/glider-thermal.ts",
     "weather-test": "node --experimental-strip-types tools/weather-test.ts",

@@ -31,6 +31,7 @@ import { syncSceneryMenu } from './core/world/imagery/sceneryMenu.ts'
 import { Autogyro } from './families/gyro/sim/autogyro.ts'
 import { defaultControls } from './core/sim/controls.ts'
 import type { Environment, FlightModel, GroundProvider, PilotAid } from './core/sim/flight.ts'
+import { structure } from './core/sim/structure.ts'
 import { airframeOf, familiesTagline, familyOf, type Family, type FamilyGame, type FamilyId } from './core/family.ts'
 import { WindModel } from './core/sim/atmosphere.ts'
 import { WindField } from './core/world/WindField.ts'
@@ -477,6 +478,7 @@ class App {
     // combustible del menú y fallos de motor (sim/powerplant.ts)
     applyPowerplantSettings(this.ac, s, true)
     this.lastFuelPct = s.fuelPct
+    structure.breakup = s.breakup !== false
     this.view.setPassenger(s.passenger)
     // fumigador: tolva cargada (hasta el peso máximo) y paso cerrado
     if (this.ac instanceof Autogyro) this.spray.reset(af.sprayer, this.view.sprayNozzles, this.ac)
@@ -1086,7 +1088,21 @@ class App {
       const seg = new Vector3().subVectors(ac.pos, this.prevPos)
       const len = seg.length() + 1.2
       seg.normalize()
-      const hit = w.raycast(this.prevPos, seg, len)
+      let hit = w.raycast(this.prevPos, seg, len)
+      // ala fija cerca del suelo: también las puntas y el medio de cada ala, la cola y la deriva, por
+      // donde han pasado en el fotograma (un ala que entra en un árbol de las teselas 3D no se veía)
+      if (!hit && !ac.rotor && ac.agl < 80 && ac.agl > 2.5) {
+        const pts = this.obstacleProbes(ac)
+        const a = new Vector3()
+        const b = new Vector3()
+        // (solo los puntos principales, que van delante en la lista: los rayos contra las teselas cuestan)
+        for (let i = 0; i < Math.min(pts.length, this.probeCache?.key ?? 4) && !hit; i++) {
+          a.copy(pts[i]).applyQuaternion(this.snap.quat).add(this.snap.pos)
+          b.copy(pts[i]).applyQuaternion(ac.quat).add(ac.pos)
+          const d = b.distanceTo(a)
+          if (d > 0.01) hit = w.raycast(a, b.sub(a).multiplyScalar(1 / d), d + 0.3)
+        }
+      }
       if (hit && ac.agl > 2.5) {
         ac.crash = {
           cause: 'obstacle',
@@ -1095,15 +1111,22 @@ class App {
         }
       }
     }
-    // edificios y puentes de OpenStreetMap (modo sin clave)
+    // edificios, puentes, tendidos y árboles (copa y tronco) de OpenStreetMap (modo sin clave)
     if (!ac.crash && (w.buildings || w.trees || w.bridges || w.power) && ac.vel.length() > 2) {
-      // morro, cola y puntas del rotor (aprox.); en uno de ala fija, las del ala
-      const b2 = ac.rotor ? 0 : (ac.af.span ?? 0) / 2
-      const probes = b2
-        ? [new Vector3(2.6, 0, 0), new Vector3(-4.6, 0.9, 0), new Vector3(0, 0.6, b2), new Vector3(0, 0.6, -b2)]
-        : [new Vector3(1.6, 0.2, 0), new Vector3(-2.6, 0.6, 0), new Vector3(0, 1.9, 3.8), new Vector3(0, 1.9, -3.8)]
+      // cada punto se mira a lo largo de lo que ha recorrido en el fotograma, a pasos de 30 cm como
+      // mucho y con el tronco engordado medio paso: a 100 km/h un ala avanza medio metro por fotograma
+      // y se saltaba un tronco de 20 cm
       let hit = w.hitsObstacle(ac.pos)
-      for (const p of probes) if (!hit) hit = w.hitsObstacle(p.applyQuaternion(ac.quat).add(ac.pos))
+      const a = new Vector3()
+      const b = new Vector3()
+      for (const p of this.obstacleProbes(ac)) {
+        if (hit) break
+        a.copy(p).applyQuaternion(this.snap.quat).add(this.snap.pos)
+        b.copy(p).applyQuaternion(ac.quat).add(ac.pos)
+        const n = Math.min(8, Math.max(1, Math.ceil(a.distanceTo(b) / 0.3)))
+        const pad = Math.min(0.15, a.distanceTo(b) / (2 * n))
+        for (let k = 1; k <= n && !hit; k++) hit = w.hitsObstacle(a.clone().lerp(b, k / n), pad)
+      }
       if (hit) {
         ac.crash = {
           cause: 'obstacle',
@@ -1119,6 +1142,35 @@ class App {
     }
     if (ac.crash) this.showCrash()
   }
+
+  /**
+   * Puntos del aparato que se miran contra los obstáculos (ejes del cuerpo, desde el CG). En uno de ala
+   * fija, el ala entera cada metro como mucho (un tronco entre dos puntos de un ala de 17 m pasaba sin
+   * tocarla) más morro, cúpula, cola y deriva de su ficha; en un autogiro, morro, cola y puntas del rotor.
+   */
+  private obstacleProbes(ac: FlightModel): Vector3[] {
+    const af = ac.af as typeof ac.af & { tipL?: Vector3; tipR?: Vector3; tail?: Vector3; crashPoints?: Array<{ p: Vector3 }> }
+    if (this.probeCache?.af === af) return this.probeCache.pts
+    let pts: Vector3[]
+    if (ac.rotor) pts = [new Vector3(1.6, 0.2, 0), new Vector3(-2.6, 0.6, 0), new Vector3(0, 1.9, 3.8), new Vector3(0, 1.9, -3.8)]
+    else if (af.tipL && af.tipR) {
+      // primero los principales (puntas, puntos de choque de la ficha, cola) y después el resto del ala,
+      // de la raíz a cada punta (el diedro baja la raíz unos 3° por debajo de la punta)
+      pts = [af.tipL.clone(), af.tipR.clone(), ...(af.crashPoints ?? []).map((c) => c.p.clone()), ...(af.tail ? [af.tail.clone()] : [])]
+      for (const tip of [af.tipL, af.tipR]) {
+        const root = new Vector3(tip.x, tip.y - Math.abs(tip.z) * 0.05, 0)
+        const n = Math.ceil(Math.abs(tip.z) / 1)
+        for (let k = tip === af.tipL ? 0 : 1; k < n; k++) pts.push(root.clone().lerp(tip, k / n))
+      }
+    } else {
+      const b2 = (ac.af.span ?? 8) / 2
+      pts = [new Vector3(2.6, 0, 0), new Vector3(-4.6, 0.9, 0), new Vector3(0, 0.6, b2), new Vector3(0, 0.6, -b2)]
+    }
+    const key = ac.rotor ? 4 : Math.min(pts.length, 2 + ((af.crashPoints?.length ?? 0) + (af.tail ? 1 : 0)))
+    this.probeCache = { af, pts, key }
+    return pts
+  }
+  private probeCache: { af: object; pts: Vector3[]; key: number } | null = null
 
   /**
    * Accidente: en vez de congelar el aparato, arranca la simulación física de los
@@ -1202,7 +1254,14 @@ class App {
       },
       wiresNear: w.power ? (p, r, out) => w.power!.wiresNear(p, r, out) : undefined,
       obstacleAt: (p) => w.hitsObstacle(p),
-      inFoliage: w.trees ? (p) => w.trees!.collides(p) : undefined,
+      inFoliage: w.trees ? (p) => w.trees!.collides(p, 0, false) : undefined,
+      trunksNear: w.trees
+        ? (c, r) => {
+            const out: Array<{ x: number; z: number; y0: number; y1: number; r: number }> = []
+            w.trees!.trunksNear(c, r, out)
+            return out
+          }
+        : undefined,
       // agua (mar, lagos, ríos): los restos flotan, se llenan y se van al fondo
       waterAt: (x, z) => {
         const ws = w.waterSample(x, self.ac.pos.y, z)
@@ -1704,6 +1763,9 @@ class App {
     $('passenger').addEventListener('change', () => this.previewMenu())
     bindCheck('floats')
     $('floats').addEventListener('change', () => this.previewMenu())
+    // roturas en vuelo (sim/structure.ts): cambian ya, también en el aire
+    bindCheck('breakup')
+    $('breakup').addEventListener('change', () => (structure.breakup = s.breakup !== false))
     // combustible al salir y fallos de motor (src/core/menu/fuelMenu.ts): los fallos cambian ya en vuelo
     setupFuelMenu(s, () => {
       if (this.state !== 'loading') applyPowerplantSettings(this.ac, s, false)
@@ -1903,6 +1965,7 @@ class App {
     set('volTraffic', s.volTraffic)
     set('passenger', s.passenger)
     set('floats', s.floats)
+    set('breakup', s.breakup !== false)
     set('aircraft', aircraftById(s.aircraft).id)
     $('aircraftNote').textContent = aircraftNote(aircraftById(s.aircraft))
     this.showLocationNote()

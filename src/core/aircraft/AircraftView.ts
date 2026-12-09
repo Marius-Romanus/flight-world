@@ -247,8 +247,11 @@ export class AircraftView {
     this.featherHub.copy(af?.hub ?? DEFAULT_HUB)
     this.noLights = af?.noLights === true
     this.glider = !!af && !af.rotor && !af.engine
-    if (vis.key !== this.vis.key) {
-      this.vis = vis
+    // (la ficha, siempre: las zonas del despiece cambian de un aparato a otro aunque el rotor y la hélice
+    // sean iguales; los discos de las palas, solo si cambian)
+    const discs = vis.key !== this.vis.key
+    this.vis = vis
+    if (discs) {
       this.disposeBlurDiscs()
       this.makeBlurDiscs()
     }
@@ -742,6 +745,7 @@ function visualSpec(af: AirframeBase): VisualSpec {
     tailWheel: af.tailWheel !== undefined,
     tailWheelSteer: af.tailWheelSteer ?? 0,
     wreck: af.wreck,
+    wingWreck: af.wingWreck,
     key: '',
   }
   s.key = [s.rotorR, s.rotorBlades, s.propR, s.propBlades].join('|')
@@ -762,6 +766,7 @@ interface VisualSpec {
   tailWheel: boolean
   tailWheelSteer: number
   wreck: AirframeBase['wreck']
+  wingWreck: AirframeBase['wingWreck']
   key: string
 }
 
@@ -780,6 +785,7 @@ const DEFAULT_VIS: VisualSpec = {
   tailWheel: false,
   tailWheelSteer: 0,
   wreck: undefined,
+  wingWreck: undefined,
   key: '4.2|2|0.86|3',
 }
 

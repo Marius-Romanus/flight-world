@@ -255,6 +255,9 @@ const es: Dict = {
   'menu.floatsD': 'Flotadores del fabricante: {kg} kg más',
   'menu.floatsAmphib': 'Flotadores anfibios del fabricante ({kg} kg más): ruedas que suben y bajan con la tecla {key:gear}',
   'menu.floatsBuiltIn': 'De serie: dos flotadores Edo, sin ruedas. Sale desde el agua',
+  'menu.breakupT': 'Roturas en vuelo',
+  'menu.breakupD': 'Si te pasas de g o de velocidad, la estructura cede y el aparato se rompe en el aire',
+  'plan.noBreakup': 'sin roturas en vuelo',
   'plan.onRunway': 'En pista',
   'plan.inFlight': 'En vuelo',
   'plan.sun': 'Orto {rise} · ocaso {set}',
@@ -521,6 +524,9 @@ const es: Dict = {
     'Las palas golpearon repetidamente los topes del balancín durante la carrera. Con pocas RPM de rotor y demasiada velocidad, la pala que avanza bate hacia arriba sin control. Prerrota bien, acelera progresivamente con la palanca atrás y deja que el rotor gane vueltas antes de correr.',
   'crash.flapping.air':
     'El disco del rotor se salió de su rango de balanceo y golpeó los topes. Suele ocurrir tras empujar la palanca bruscamente (baja carga), con RPM de rotor muy bajas o en maniobras violentas.',
+  'crash.rotorOverload.title': 'Rotura en vuelo: rotor sobrecargado',
+  'crash.rotorOverload.detail':
+    'El rotor ha cedido a {g} g ({kmh} km/h): un tirón demasiado fuerte y sostenido. Los autogiros ligeros se calculan para +3,5 g.',
   'crash.rpm.title': 'Pérdida de RPM del rotor',
   'crash.rpm.detail':
     'El rotor ha perdido sus vueltas y ya no puede sustentar el aparato. En un autogiro las RPM dependen de la carga: si descargas el rotor (palanca adelante brusca, gravedad cero) las vueltas caen. Mantén siempre carga positiva en el rotor.',
@@ -938,6 +944,9 @@ const en: Dict = {
   'menu.floatsD': "Maker's floats: {kg} kg more",
   'menu.floatsAmphib': "Maker's amphibious floats ({kg} kg more): wheels go up and down with the {key:gear} key",
   'menu.floatsBuiltIn': 'Standard fit: twin Edo floats, no wheels. Departs from the water',
+  'menu.breakupT': 'In-flight breakup',
+  'menu.breakupD': 'Pull too many g or fly too fast and the structure gives way: the aircraft breaks up in the air',
+  'plan.noBreakup': 'no in-flight breakup',
   'menu.passengerD': 'At maximum take-off weight: {kg} kg',
   'menu.whereFrom': 'Where do you start?',
   'menu.mapSub': 'Over 48,000 airfields with their runways, or any point on the globe',
@@ -1371,6 +1380,9 @@ const en: Dict = {
     'The blades repeatedly struck the teeter stops during the takeoff run. With low rotor rpm and too much speed, the advancing blade flaps up out of control. Prerotate properly, accelerate progressively with the stick back and let the rotor build up rpm before running fast.',
   'crash.flapping.air':
     'The rotor disc went beyond its teeter range and hit the stops. This usually follows an abrupt forward push on the stick (low g), very low rotor rpm or violent manoeuvres.',
+  'crash.rotorOverload.title': 'In-flight break-up: rotor overload',
+  'crash.rotorOverload.detail':
+    'The rotor failed at {g} g ({kmh} km/h): too hard a pull, held too long. Light gyroplanes are designed for +3.5 g.',
   'crash.rpm.title': 'Loss of rotor rpm',
   'crash.rpm.detail':
     'The rotor has lost its rpm and can no longer hold the aircraft up. In a gyrocopter rotor rpm depends on load: if you unload the rotor (abrupt forward stick, zero g) the rpm decays. Always keep positive load on the rotor.',
@@ -1921,6 +1933,15 @@ const en: Dict = {
   'wreck.la rueda de cola': 'the tail wheel',
   'wreck.la horquilla de la rueda de cola': 'the tail-wheel fork',
   'wreck.el eje de la rueda de cola': 'the tail-wheel axle',
+  'wreck.el ala izquierda': 'the left wing',
+  'wreck.el ala derecha': 'the right wing',
+  'wreck.la punta del ala izquierda': 'the left wingtip',
+  'wreck.la punta del ala derecha': 'the right wingtip',
+  'wreck.el botalón de cola': 'the tail boom',
+  'wreck.la deriva': 'the fin',
+  'wreck.el estabilizador': 'the tailplane',
+  'wreck.la cúpula': 'the canopy',
+  'wreck.el tren': 'the landing gear',
   // performance telemetry (F3 key, src/core/hud/Telemetry.ts)
   'menu.telemetryT': 'Performance telemetry',
   'menu.telemetryD': 'FPS, CPU and GPU times, draw calls and memory, for debugging · <kbd>F3</kbd> key',

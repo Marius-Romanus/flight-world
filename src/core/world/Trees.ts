@@ -54,7 +54,10 @@ export const TREE_DETECT = {
 interface TreeTile extends LayerTile {
   meshes: InstancedMesh[]
   detail: boolean
-  /** para colisiones: x, z, radio, base, copa (coordenadas locales de la tesela) */
+  /**
+   * para colisiones, HIT_STRIDE números por árbol (coordenadas locales de la tesela): x, z, radio de la
+   * copa, su parte baja y su parte alta, pie del tronco y radio del tronco
+   */
   hit: Float32Array
   /** rejilla 64×64 sobre la tesela: inicio de cada celda en `order` */
   cellStart: Uint32Array
@@ -64,6 +67,7 @@ interface TreeTile extends LayerTile {
 }
 
 const GRID = 64
+const HIT_STRIDE = 7
 
 export class Trees extends TileLayer<TreeTile> {
   count = 0
@@ -95,8 +99,12 @@ export class Trees extends TileLayer<TreeTile> {
     m.envMapIntensity = 1
   }
 
-  /** ¿El punto (mundo) está dentro de la copa de algún árbol? */
-  collides(p: Vector3): boolean {
+  /**
+   * ¿El punto (mundo) está dentro de la copa de algún árbol o choca con su tronco? `pad` engorda el
+   * tronco (m): para no saltarse uno delgado entre dos muestras de un punto que se mueve. Con `trunk`
+   * false, solo la copa (las ramas que frenan los restos; los troncos, para ellos, son sólidos aparte).
+   */
+  collides(p: Vector3, pad = 0, trunk = true): boolean {
     const t = this.tileAt(p, _q)
     if (!t || t.count === 0) return false
     const cs = (2 * t.half) / GRID
@@ -107,15 +115,50 @@ export class Trees extends TileLayer<TreeTile> {
         if (i < 0 || j < 0 || i >= GRID || j >= GRID) continue
         const cell = j * GRID + i
         for (let k = t.cellStart[cell]; k < t.cellStart[cell + 1]; k++) {
-          const o = 5 * t.order[k]
+          const o = HIT_STRIDE * t.order[k]
           const h = t.hit
           const dx = _q.x - h[o]
           const dz = _q.z - h[o + 1]
-          if (dx * dx + dz * dz < h[o + 2] * h[o + 2] && _q.y > h[o + 3] && _q.y < h[o + 4]) return true
+          const d2 = dx * dx + dz * dz
+          if (d2 < h[o + 2] * h[o + 2] && _q.y > h[o + 3] && _q.y < h[o + 4]) return true
+          // el tronco, del pie (algo enterrado: el suelo del relieve no es exacto) a la copa
+          const rt = h[o + 6] + pad
+          if (trunk && d2 < rt * rt && _q.y > h[o + 5] - 0.5 && _q.y <= h[o + 3]) return true
         }
       }
     }
     return false
+  }
+
+  /**
+   * Troncos a menos de `r` m (en horizontal) del punto `p` (mundo), para la física de los restos: pie
+   * y arranque de la copa (Y mundo), posición y radio. Se añaden a `out`.
+   */
+  trunksNear(p: Vector3, r: number, out: Array<{ x: number; z: number; y0: number; y1: number; r: number }>): void {
+    const t = this.tileAt(p, _q)
+    if (!t || t.count === 0) return
+    // de la tesela al mundo: basta el desplazamiento (los marcos de las teselas apenas giran entre sí)
+    const ox = p.x - _q.x
+    const oy = p.y - _q.y
+    const oz = p.z - _q.z
+    const cs = (2 * t.half) / GRID
+    const n = Math.ceil(r / cs) + 1
+    const cx = Math.floor((_q.x + t.half) / cs)
+    const cz = Math.floor((_q.z + t.half) / cs)
+    for (let j = cz - n; j <= cz + n; j++) {
+      for (let i = cx - n; i <= cx + n; i++) {
+        if (i < 0 || j < 0 || i >= GRID || j >= GRID) continue
+        const cell = j * GRID + i
+        for (let k = t.cellStart[cell]; k < t.cellStart[cell + 1]; k++) {
+          const o = HIT_STRIDE * t.order[k]
+          const h = t.hit
+          const dx = _q.x - h[o]
+          const dz = _q.z - h[o + 1]
+          if (dx * dx + dz * dz > r * r) continue
+          out.push({ x: h[o] + ox, z: h[o + 1] + oz, y0: h[o + 5] + oy - 0.5, y1: h[o + 3] + oy, r: h[o + 6] })
+        }
+      }
+    }
   }
 
   /**
@@ -137,7 +180,7 @@ export class Trees extends TileLayer<TreeTile> {
         if (i < 0 || j < 0 || i >= GRID || j >= GRID) continue
         const cell = j * GRID + i
         for (let k = t.cellStart[cell]; k < t.cellStart[cell + 1]; k++) {
-          const o = 5 * t.order[k]
+          const o = HIT_STRIDE * t.order[k]
           const h = t.hit
           const dx = _q.x - h[o]
           const dz = _q.z - h[o + 1]
@@ -395,19 +438,25 @@ export class Trees extends TileLayer<TreeTile> {
     return m
   }
 
-  /** Rejilla de colisión: copa como cilindro (el tronco no cuenta). */
+  /**
+   * Rejilla de colisión: copa como cilindro y tronco como cilindro delgado debajo (el del dibujo: ~7 %
+   * del ancho de la copa en la base, entre 10 y 45 cm de radio).
+   */
   private buildHitGrid(t: TreeTile, list: TreeInst[], tileM: number): void {
     const half = tileM / 2
     const cs = tileM / GRID
-    const hit = new Float32Array(list.length * 5)
+    const hit = new Float32Array(list.length * HIT_STRIDE)
     const cellOf = new Uint32Array(list.length)
     const counts = new Uint32Array(GRID * GRID + 1)
     list.forEach((a, i) => {
-      hit[5 * i] = a.p.x
-      hit[5 * i + 1] = a.p.z
-      hit[5 * i + 2] = a.w * 0.35
-      hit[5 * i + 3] = a.p.y + a.h * 0.3
-      hit[5 * i + 4] = a.p.y + a.h * 0.95
+      const o = HIT_STRIDE * i
+      hit[o] = a.p.x
+      hit[o + 1] = a.p.z
+      hit[o + 2] = a.w * 0.35
+      hit[o + 3] = a.p.y + a.h * 0.3
+      hit[o + 4] = a.p.y + a.h * 0.95
+      hit[o + 5] = a.p.y
+      hit[o + 6] = Math.min(0.45, Math.max(0.1, a.w * 0.07))
       const cx = Math.min(GRID - 1, Math.max(0, Math.floor((a.p.x + half) / cs)))
       const cz = Math.min(GRID - 1, Math.max(0, Math.floor((a.p.z + half) / cs)))
       cellOf[i] = cz * GRID + cx

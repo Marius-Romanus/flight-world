@@ -202,6 +202,17 @@ export interface GliderAirframe extends AirframeBase {
   weakLinkTow: number
   /** rozamiento que añade el freno de la rueda a fondo (se acciona al final del recorrido de los aerofrenos) */
   brakeMu: number
+  /**
+   * Masas de las piezas que se sueltan en un accidente (kg): cada semiala en seco, botalón de cola (sin
+   * lo que lleva), deriva con su timón, estabilizador con el de profundidad y cúpula. El fuselaje es lo
+   * que queda. Las zonas del modelo para trocearlo, en `wingWreck` (ficha común).
+   */
+  partMass: { wing: number; boom: number; fin: number; stab: number; canopy: number }
+  /**
+   * masa máxima de las partes que no sustentan (fuselaje, cola, tripulación y lastre fijo, kg): con ella
+   * se dimensiona el larguero; el agua de las alas no carga la raíz, la descarga
+   */
+  mnlp: number
 }
 
 /** Semienvergadura (m). */
@@ -354,6 +365,23 @@ export const ASK21: GliderAirframe = {
   weakLinkTow: 6000,
   brakeMu: 0.45,
   asi: { max: 300, step: 50, minor: 10, green: [80, 180], yellow: [180, 280], red: 280 },
+  // despiece de los accidentes (src/core/sim/wreck/parts.ts): zonas medidas en el GLB (ala media con la
+  // raíz a 0,42 m del plano de simetría, alerón desde 5,18 m, cola en T con el estabilizador a 1,5 m);
+  // masas: alas de ~95 kg (las de las inercias), el resto estimado (cola de fibra, cúpulas de metacrilato)
+  wingWreck: {
+    rootZ: 0.43,
+    x0: -1.15,
+    x1: 0.5,
+    yMin: 0.15,
+    cutZ: 5.16,
+    tailCutX: -1.9,
+    fin: { x: -4.3, yMin: 0.42 },
+    stab: { x: -4.55, yMin: 1.42, zMin: 0.12 },
+    podSlabs: [-1.9, -1.0, -0.2, 0.6, 1.4, 2.2, 9],
+  },
+  partMass: { wing: 95, boom: 22, fin: 10, stab: 11, canopy: 16 },
+  // (sin agua: el peso máximo menos las alas, como en su hoja de datos)
+  mnlp: 410,
   crashPoints: [
     { name: 'morro', p: v(2.95, -0.05) },
     { name: 'panza', p: v(1.0, -0.3) },
@@ -531,6 +559,23 @@ export const ASW20: GliderAirframe = {
   // freno de tambor, flojo: con la rueda por delante del centro de gravedad, uno fuerte lo pondría de morro
   brakeMu: 0.22,
   asi: { max: 300, step: 50, minor: 10, green: [75, 175], yellow: [175, 265], red: 265 },
+  // despiece de los accidentes: zonas medidas en el GLB (ala de hombro con la raíz a 0,32 m, flaps hasta
+  // 4,71 m y alerón desde ahí, estabilizador en T a 1,17 m); alas de 69 kg (Johnson), el resto estimado
+  // dentro de los 125 kg de fuselaje con cola
+  wingWreck: {
+    rootZ: 0.33,
+    x0: -0.62,
+    x1: 0.45,
+    yMin: 0.18,
+    cutZ: 4.72,
+    tailCutX: -1.2,
+    fin: { x: -3.6, yMin: 0.12 },
+    stab: { x: -3.8, yMin: 1.08, zMin: 0.12 },
+    podSlabs: [-1.2, -0.6, 0.0, 0.6, 1.2, 1.8, 9],
+  },
+  partMass: { wing: 69, boom: 14, fin: 6, stab: 6, canopy: 8 },
+  // estimada: la de los quince metros de su época (fuselaje de ~110 kg y hasta ~140 kg de piloto y lastre)
+  mnlp: 250,
   crashPoints: [
     { name: 'morro', p: v(2.36, -0.07) },
     { name: 'cúpula', p: v(1.15, 0.47) },

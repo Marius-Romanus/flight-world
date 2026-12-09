@@ -404,6 +404,8 @@ function optsSummary(s: Settings, id: string): string {
     }
   }
   parts.push(failPlanText(s))
+  // (las roturas en vuelo van puestas de serie: solo se dice cuando se quitan)
+  if (s.breakup === false) parts.push(t('plan.noBreakup'))
   const out = parts.filter(Boolean).join(' · ')
   return out.charAt(0).toUpperCase() + out.slice(1)
 }

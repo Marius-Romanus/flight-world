@@ -68,6 +68,12 @@ export interface CrashInfo {
   cause?: CrashCause
   /** nombre del punto de contacto que falló */
   part?: string
+  /**
+   * Piezas del despiece (sim/wreck/parts.ts) que ya llegan rotas a la física de los restos: lo que cedió
+   * primero según el modelo de vuelo (p. ej. la raíz del ala más cargada en un tirón). Lo demás se rompe
+   * solo, por las cargas.
+   */
+  breaks?: string[]
 }
 
 /** Lo que el núcleo lee del rotor de un aparato que lo tiene (el del autogiro: families/gyro/sim/rotor.ts). */

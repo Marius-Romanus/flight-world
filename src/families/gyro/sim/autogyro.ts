@@ -19,6 +19,7 @@ import { plate } from '../../../core/sim/aero.ts'
 import { makeContact, stepContacts, type Contact, type ContactKind, type ContactRules } from '../../../core/sim/contacts.ts'
 import type { Controls } from '../../../core/sim/controls.ts'
 import { GENERIC_WRECK, type WreckSpec } from '../../../core/sim/wreck/parts.ts'
+import { structure } from '../../../core/sim/structure.ts'
 import { glideFor, type GlideData } from './glideData.ts'
 
 // el suelo, el aire y el parte de accidente son comunes a todas las familias: viven en el núcleo y se
@@ -106,6 +107,12 @@ export class Autogyro implements FlightModel {
   aoa = 0
   beta = 0
   gLoad = 1
+  /**
+   * carga del rotor (empuje entre peso), filtrada, y cuánto lleva por encima de la carga última: la de
+   * cálculo de los autogiros ligeros es +3,5 g (BCAR sección T, ASTM F2352), por 1,5 de margen
+   */
+  private rotorG = 1
+  private overloadTime = 0
   vs = 0
   agl = 0
   onGround = false
@@ -824,6 +831,24 @@ export class Autogyro implements FlightModel {
         detail: this.onGround
           ? t('crash.flapping.ground')
           : t('crash.flapping.air'),
+      }
+      return
+    }
+    // exceso de carga: un tirón sostenido por encima de la carga última rompe una pala por la raíz (o la
+    // cabeza del rotor); un pico de un instante, no. En un autogiro casi no se llega: las vueltas tardan
+    // en subir y el disco no da tanta carga de golpe (los de hoy no pasan de ~3 g tirando a fondo)
+    this.rotorG += (this.rotor.thrust / (this.mass * G) - this.rotorG) * Math.min(1, dt / 0.08)
+    const gUlt = 1.5 * 3.5
+    if (structure.breakup && !this.onGround && this.agl > 2 && this.rotorG > gUlt) this.overloadTime += dt
+    else this.overloadTime = 0
+    if (this.overloadTime > 0.15) {
+      const sides = ['A', 'B', 'C', 'D'].slice(0, this.af.rotor.blades)
+      const blade = `blade${sides[Math.floor(Math.random() * sides.length)]}0`
+      this.crash = {
+        cause: 'structure',
+        title: t('crash.rotorOverload.title'),
+        detail: t('crash.rotorOverload.detail', { g: this.rotorG.toFixed(1), kmh: Math.round(this.ias * 3.6) }),
+        breaks: [Math.random() < 0.7 ? blade : 'rotor'],
       }
       return
     }

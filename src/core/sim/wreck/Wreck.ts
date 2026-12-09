@@ -1,7 +1,7 @@
 // Simulación física del accidente con Rapier (sólidos rígidos con contacto,
 // fricción y uniones).
 //
-// En el instante del choque el autogiro se convierte en varios sólidos:
+// En el instante del choque el aparato se convierte en varios sólidos. Un autogiro:
 //   - el fuselaje (góndola + mástil + cola + patas del tren) como un sólido
 //     compuesto cuyas piezas se desprenden cuando la carga en su unión supera
 //     su resistencia,
@@ -15,6 +15,11 @@
 // sólidos rígidos da impulsos casi instantáneos, la carga se filtra con el tiempo
 // de respuesta de cada estructura (la fuerza de pico de un impulso J repartido en
 // τ es J/τ), de modo que el resultado no depende del paso de integración.
+//
+// Un aparato de ala fija (parts.ts, `WingWreck`) es un solo sólido compuesto: fuselaje, dos tramos de
+// cada ala, botalón, deriva, estabilizador, cúpula y tren. Alas, estabilizador y deriva sustentan pieza
+// a pieza (`panelAero`), así que en un tirón la raíz del ala carga lo que le toca y un ala suelta cae
+// planeando y girando, no como un ladrillo. Las alas rompen distinto hacia arriba que hacia abajo.
 //
 // El rotor entero y girando sigue actuando como disco en autorrotación (empuje
 // según el flujo que lo atraviesa, como un paracaídas de ~10 m/s en descenso
@@ -76,6 +81,10 @@ function waterDensity(id: string): [number, number, number] {
   if (/^blade/.test(id)) return [850, 1400, 20]
   if (/^prop\d/.test(id)) return [700, 900, 60]
   if (/^gear/.test(id)) return [1500, 1500, Infinity]
+  // ala fija: sándwich de fibra con espuma y largueros (las alas flotan mucho rato), metacrilato
+  if (/^wing|^hstab$|^fin$/.test(id)) return [320, 900, 150]
+  if (id === 'boom') return [450, 1100, 60]
+  if (id === 'canopy') return [1180, 1180, Infinity]
   return [3000, 3000, Infinity]
 }
 
@@ -202,6 +211,11 @@ interface Part {
   wvel: Vector3
   /** golpe contra el agua pendiente de pasar a los efectos */
   wimp: Impact | null
+  /** sustentación y resistencia propias de este paso (mundo; superficies con `def.aero`) y su punto */
+  fa: Vector3
+  fap: Vector3
+  /** sustentación que añade el timón donde lo dejó el piloto (el estabilizador; ver `trimPitch`) */
+  clTrim: number
 }
 
 interface Body {
@@ -218,6 +232,8 @@ interface Body {
   tx: Vector3
   /** parte de fx que va al buje del rotor (empuje del disco) */
   fh: Vector3
+  /** parte de fx que son fuerzas propias de las superficies (alas, cola), no reparto de resistencia */
+  fp: Vector3
 }
 
 interface Joint {
@@ -237,6 +253,8 @@ const _b = new Vector3()
 const _c = new Vector3()
 const _d = new Vector3()
 const _p = new Vector3()
+const _cp = new Vector3()
+const _wb = new Vector3()
 const _n = new Vector3()
 const _q = new Quaternion()
 const _q2 = new Quaternion()
@@ -355,14 +373,16 @@ export class Wreck {
     const R = this.R
     const sh = s.shapes
     const defs = makePartDefs(this.spec)
+    const wing = this.spec.wing
     // centros de masas de cada pieza (modelo)
     const coms = new Map<string, Vector3>()
     for (const d of defs) {
       const h = sh.hulls.get(d.id)
       if (h && h.length) coms.set(d.id, centroid(h))
     }
-    for (const w of ['wheelL', 'wheelR', 'wheelN'] as const) coms.set(w, sh.wheels[w].center.clone())
-    const podMP = podMassProperties(defs, s.mass, coms)
+    if (!wing) for (const w of ['wheelL', 'wheelR', 'wheelN'] as const) coms.set(w, sh.wheels[w].center.clone())
+    // (un velero es casi todo ala: su fuselaje vacío pesa poco)
+    const podMP = podMassProperties(defs, s.mass, coms, wing ? 40 : 150)
 
     // pose común: el marco de todos los cuerpos es el del modelo en el choque
     const qBody = s.quat.clone()
@@ -413,6 +433,9 @@ export class Wreck {
         wsurf: 0,
         wvel: new Vector3(),
         wimp: null,
+        fa: new Vector3(),
+        fap: new Vector3(),
+        clTrim: 0,
       }
       this.parts.set(d.id, part)
     }
@@ -426,12 +449,12 @@ export class Wreck {
     const n = this.rotorAxisLocal
     const bdir = sh.bladeDir.clone().addScaledVector(n, -sh.bladeDir.dot(n)).normalize()
     const cuts = bladeCuts(this.spec.rotorR)
-    bladeSides(this.spec).forEach((side, i) => {
+    if (!wing) bladeSides(this.spec).forEach((side, i) => {
       // pala i: la A girada i·360°/N alrededor del eje (con dos palas, B = −A)
       const d = _a.copy(bdir).applyAxisAngle(n, (i * 2 * Math.PI) / this.spec.blades)
       for (let k = 0; k < 3; k++) this.parts.get(`blade${side}${k}`)!.attach.copy(sh.hub).addScaledVector(d, cuts[k])
     })
-    for (let k = 0; k < this.spec.propBlades; k++) {
+    for (let k = 0; k < (wing ? 0 : this.spec.propBlades); k++) {
       const pb = this.parts.get(`prop${k}`)!
       // raíz de la pala: a PROP_HUB_R del eje, hacia el centro de la pala
       const c = _a.copy(pb.com).sub(sh.prop)
@@ -460,11 +483,13 @@ export class Wreck {
     }
     bodyOf('pod', null)
     const axisW = n.clone().applyQuaternion(qBody)
-    const rb = bodyOf('rotorHub', axisW.clone().multiplyScalar(s.rotorOmega))
-    rb.rb.enableCcd(true)
-    const propAxisW = sh.propAxis.clone().applyQuaternion(qBody)
-    bodyOf('propHub', propAxisW.clone().multiplyScalar(-s.propOmega)).rb.enableCcd(true)
-    for (const w of ['wheelL', 'wheelR', 'wheelN'] as const) {
+    if (!wing) {
+      const rb = bodyOf('rotorHub', axisW.clone().multiplyScalar(s.rotorOmega))
+      rb.rb.enableCcd(true)
+      const propAxisW = sh.propAxis.clone().applyQuaternion(qBody)
+      bodyOf('propHub', propAxisW.clone().multiplyScalar(-s.propOmega)).rb.enableCcd(true)
+    }
+    for (const w of wing ? [] : (['wheelL', 'wheelR', 'wheelN'] as const)) {
       const ws = sh.wheels[w]
       const fwd = velAt(ws.center, _p).dot(_a.set(1, 0, 0).applyQuaternion(qBody))
       const spin = ws.axis.clone().applyQuaternion(qBody).multiplyScalar(-fwd / ws.radius)
@@ -473,7 +498,7 @@ export class Wreck {
     }
 
     // ejes
-    for (const jd of makeJointDefs(this.spec.zones)) {
+    for (const jd of makeJointDefs(this.spec.zones, wing)) {
       if (jd.id === 'rotor') {
         jd.anchor.copy(sh.hub)
         jd.axis.copy(n)
@@ -498,6 +523,8 @@ export class Wreck {
       this.attachJoint(j)
     }
 
+    if (wing) this.trimPitch()
+
     // fallo de partida
     for (const id of s.preBreak) {
       const p = this.parts.get(id)
@@ -505,7 +532,7 @@ export class Wreck {
       const j = this.joints.find((jj) => jj.def.id === id)
       if (j && !j.broken) this.breakJoint(j, 2)
     }
-    if (s.rotorKick) {
+    if (s.rotorKick && !wing) {
       const rotor = this.parts.get('rotorHub')!.body.rb
       const kick = _a.crossVectors(axisW, _b.set(0, 1, 0)).normalize()
       if (kick.lengthSq() < 0.1) kick.set(1, 0, 0)
@@ -578,7 +605,12 @@ export class Wreck {
       // pieza sin geometría: bolita en su centro de masas
       descs.push(R.ColliderDesc.ball(0.08).setTranslation(p.com.x, p.com.y, p.com.z))
     }
-    if (d.id === 'pod') {
+    if (d.id === 'pod' && this.spec.wing) {
+      // fuselaje de velero: largo y estrecho, con la masa (cabina, tripulación) hacia delante del ala
+      const m = podMP.mass
+      descs[0].setMassProperties(m, { x: podMP.com.x, y: podMP.com.y, z: podMP.com.z }, { x: 0.1 * m, y: 1.1 * m, z: 1.1 * m }, { x: 0, y: 0, z: 0, w: 1 })
+      for (let i = 1; i < descs.length; i++) descs[i].setDensity(0)
+    } else if (d.id === 'pod') {
       const s = podMP.mass / 310
       descs[0].setMassProperties(podMP.mass, { x: podMP.com.x, y: podMP.com.y, z: podMP.com.z }, { x: 200 * s, y: 300 * s, z: 330 * s }, { x: 0, y: 0, z: 0, w: 1 })
       for (let i = 1; i < descs.length; i++) descs[i].setDensity(0)
@@ -597,7 +629,7 @@ export class Wreck {
         .setAngularDamping(0.02)
         .setCanSleep(true),
     )
-    const body: Body = { rb, parts: [], v0: new Vector3(), w0: new Vector3(), a: new Vector3(), alpha: new Vector3(), fresh: true, cdA: 0, fx: new Vector3(), tx: new Vector3(), fh: new Vector3() }
+    const body: Body = { rb, parts: [], v0: new Vector3(), w0: new Vector3(), a: new Vector3(), alpha: new Vector3(), fresh: true, cdA: 0, fx: new Vector3(), tx: new Vector3(), fh: new Vector3(), fp: new Vector3() }
     for (const p of parts) this.addPartTo(p, body)
     rb.recomputeMassPropertiesFromColliders()
     this.bodies.push(body)
@@ -896,6 +928,8 @@ export class Wreck {
       b.fx.set(0, 0, 0)
       b.tx.set(0, 0, 0)
       b.fh.set(0, 0, 0)
+      b.fp.set(0, 0, 0)
+      for (const p of b.parts) p.fa.set(0, 0, 0)
     }
     for (const b of this.bodies) if (!b.rb.isSleeping()) this.aero(b)
     if (this.water) for (const p of this.parts.values()) this.waterForce(p)
@@ -978,8 +1012,9 @@ export class Wreck {
     const v = v3(rb.linvel(), _a).sub(this.wind)
     const V = v.length()
     if (V > 0.05) b.fx.addScaledVector(v, -0.5 * this.rho * b.cdA * V)
-    const hubPart = this.parts.get('rotorHub')!
-    if (hubPart.body === b) {
+    for (const p of b.parts) if (p.def.aero) this.panelAero(b, p)
+    const hubPart = this.parts.get('rotorHub')
+    if (hubPart && hubPart.body === b) {
       // ¿cuánta pala queda unida al buje? (fracción del par de perfil, ∝ ∫r³dr)
       let frac = 0
       const { rotorR: ROTOR_R, rotorOmega0: ROTOR_OMEGA0, blades } = this.spec
@@ -1028,8 +1063,8 @@ export class Wreck {
       b.tx.addScaledVector(axis, -tr)
       j.a.body.tx.addScaledVector(axis, tr)
     }
-    const propHub = this.parts.get('propHub')!
-    if (propHub.body === b) {
+    const propHub = this.parts.get('propHub')
+    if (propHub && propHub.body === b) {
       const q = rb.rotation()
       const axis = _c.set(1, 0, 0).applyQuaternion(_q.set(q.x, q.y, q.z, q.w))
       const w = v3(rb.angvel(), _d)
@@ -1048,6 +1083,119 @@ export class Wreck {
       b.tx.addScaledVector(axis, -(Qa + Qe))
       if (!j.broken) j.a.body.tx.addScaledVector(axis, Qe)
     }
+  }
+
+  /**
+   * Sustentación y resistencia de una superficie (ala, estabilizador, deriva) con la velocidad del aire
+   * en su centro aerodinámico. En el plano de la cuerda y la normal: recta de sustentación hasta la
+   * pérdida, que se funde con la de una placa plana (cl = sin 2α, cd = 2 sin²α) a partir de unos grados
+   * más, a cualquier ángulo (también con el aire de cola o de canto). La resistencia inducida, la del
+   * alargamiento. Lo que corre a lo largo de la envergadura solo roza.
+   */
+  private panelAero(b: Body, p: Part): void {
+    const a = p.def.aero!
+    const rb = b.rb
+    const r = rb.rotation()
+    _q.set(r.x, r.y, r.z, r.w)
+    // centro aerodinámico (marco del cuerpo → mundo)
+    const c = _cp.copy(p.com)
+    if (a.zc !== undefined) c.z = a.zc
+    if (a.xc !== undefined) c.x = a.xc
+    const cw = this.toWorld(b, c, p.fap)
+    const vw = this.pointVel(rb, cw, _c).sub(this.wind)
+    // al marco de la pieza: cuerda en X, normal en Y (o en Z, la deriva), envergadura en la otra
+    const vb = _d.copy(vw).applyQuaternion(_q2.copy(_q).invert())
+    const ux = vb.x
+    const un = a.normal === 'y' ? vb.y : vb.z
+    const us = a.normal === 'y' ? vb.z : vb.y
+    const V2 = ux * ux + un * un
+    if (V2 < 0.25 && Math.abs(us) < 0.5) return
+    const V = Math.sqrt(V2)
+    // ángulo del aire respecto a la cuerda (moviéndose hacia delante y bajando: positivo)
+    const alpha = Math.atan2(-un, ux)
+    const sa = Math.sin(alpha)
+    const ca = Math.cos(alpha)
+    // recta con su pérdida (solo con el aire de frente) y placa plana, fundidas entre 6° y 18° más allá
+    const clLin = a.cl0 + p.clTrim + a.a * alpha
+    const plate = 2 * sa * ca
+    let cl = clLin
+    // kk: cuánto es ya placa plana (0 con el aire pegado al perfil)
+    let kk = 0
+    if (ux <= 0 || clLin > a.clMax || clLin < a.clMin) {
+      const top = clLin > a.clMax
+      const edge = ux > 0 ? Math.abs(alpha - ((top ? a.clMax : a.clMin) - a.cl0) / a.a) : Math.PI
+      const k = Math.min(1, Math.max(0, (edge - 0.1) / 0.21))
+      kk = k * k * (3 - 2 * k)
+      cl = (top ? a.clMax : a.clMin) * (1 - kk) + plate * kk
+    }
+    const cd = a.cd0 + (1 - kk) * ((cl * cl) / (Math.PI * 0.9 * a.aspect)) + kk * 2 * sa * sa
+    const k = 0.5 * this.rho * a.area
+    // fuerzas en el plano (cuerda, normal): sustentación perpendicular al aire, resistencia contra él
+    const fx = k * V * (-un * cl - ux * cd)
+    const fn = k * V * (ux * cl - un * cd)
+    // y el roce a lo largo de la envergadura
+    const fs = -k * 0.02 * us * Math.abs(us)
+    if (a.normal === 'y') p.fa.set(fx, fn, fs)
+    else p.fa.set(fx, fs, fn)
+    p.fa.applyQuaternion(_q)
+    b.fx.add(p.fa)
+    b.fp.add(p.fa)
+    // centro de presión: del cuarto de la cuerda (aire de frente) a la mitad (de lado) y a los tres
+    // cuartos (aire al revés); un ala suelta no tiene así ninguna postura estable y cae dando vueltas,
+    // como una hoja, en vez de clavarse de canto
+    // (y lo mismo a lo largo de la envergadura: con el aire de canto, hacia el extremo que va delante,
+    // y un ala que cae de punta se tuerce y sigue dando vueltas)
+    if (a.chord !== undefined && a.xc !== undefined && a.normal === 'y') {
+      c.x = a.xc - a.chord * 0.25 * (1 - ca)
+      c.z += (0.25 * (a.area / a.chord) * us) / Math.sqrt(V2 + us * us)
+      this.toWorld(b, c, p.fap)
+    }
+    const com = rb.worldCom()
+    b.tx.add(_a.set(p.fap.x - com.x, p.fap.y - com.y, p.fap.z - com.z).cross(p.fa))
+    // el giro del panel sobre su propio centro: con un solo punto de cálculo falta el momento del aire
+    // repartido a lo largo de la cuerda (cabeceo) y de la envergadura (alabeo); por tiras, una parte con
+    // la velocidad (pendiente de la sustentación) y otra con el giro al cuadrado (placa de canto)
+    if (a.chord !== undefined && a.normal === 'y') {
+      const cc = a.chord
+      const s = a.area / cc
+      const w = v3(rb.angvel(), _wb).applyQuaternion(_q2.copy(_q).invert())
+      const ro = this.rho
+      const mz = -ro * s * cc * cc * cc * ((Math.PI / 16) * V * w.z + (cc * w.z * Math.abs(w.z)) / 32)
+      const mx = -ro * cc * s * s * s * ((Math.PI / 16) * V * w.x + (s * w.x * Math.abs(w.x)) / 32)
+      b.tx.add(_a.set(mx, 0, mz).applyQuaternion(_q))
+    }
+  }
+
+  /**
+   * Mandos fijos: al romperse algo en vuelo el timón de profundidad se queda donde lo tenía el piloto,
+   * que es el que equilibraba el aparato en cabeceo (sin él, el estabilizador lo haría picar de golpe y
+   * en un tirón la carga del ala caería a la mitad antes de que nada cediera). Se busca la sustentación
+   * del estabilizador que anula el momento de cabeceo del aparato entero en el instante del choque,
+   * dentro de lo que da el timón a fondo.
+   */
+  private trimPitch(): void {
+    const stab = this.parts.get('hstab')
+    const pod = this.parts.get('pod')
+    if (!stab || !pod || stab.body !== pod.body) return
+    const b = pod.body
+    const v = v3(b.rb.linvel(), _a).sub(this.wind)
+    if (v.length() < 8) return
+    const q = b.rb.rotation()
+    const zW = new Vector3(0, 0, 1).applyQuaternion(new Quaternion(q.x, q.y, q.z, q.w))
+    const pitch = (trim: number) => {
+      stab.clTrim = trim
+      b.tx.set(0, 0, 0)
+      for (const p of b.parts) if (p.def.aero) this.panelAero(b, p)
+      return b.tx.dot(zW)
+    }
+    const m0 = pitch(0)
+    const dm = (pitch(0.1) - m0) / 0.1
+    stab.clTrim = Math.abs(dm) > 1 ? Math.max(-0.9, Math.min(0.9, -m0 / dm)) : 0
+    // (lo calculado no es una fuerza de verdad: el paso empieza de cero)
+    b.fx.set(0, 0, 0)
+    b.tx.set(0, 0, 0)
+    b.fp.set(0, 0, 0)
+    for (const p of b.parts) p.fa.set(0, 0, 0)
   }
 
   /**
@@ -1283,10 +1431,15 @@ export class Wreck {
       const fi = this.inertial(b, c, p.mass, new Vector3(), !blade)
       // fuerzas externas sobre la pieza: contacto, ejes y su parte de aerodinámica
       // (el empuje del disco va entero al buje)
-      const fa = new Vector3().subVectors(b.fx, b.fh).multiplyScalar(p.def.cdA * shareAero)
+      const fa = new Vector3().subVectors(b.fx, b.fh).sub(b.fp).multiplyScalar(p.def.cdA * shareAero)
       if (p.id === 'rotorHub') fa.add(b.fh)
       f.add(fi).sub(p.fc).sub(p.fj).sub(fa)
       l.add(new Vector3().crossVectors(c, fi)).sub(p.lc).sub(p.lj).sub(new Vector3().crossVectors(c, fa))
+      // (sustentación propia de la pieza, en su centro aerodinámico)
+      if (p.def.aero) {
+        f.sub(p.fa)
+        l.sub(new Vector3().crossVectors(p.fap, p.fa))
+      }
       F.set(p, f)
       L.set(p, l)
       if (p.parent && p.attached && p.parent.body === b) {
@@ -1295,7 +1448,16 @@ export class Wreck {
         const k = Math.min(1, dt / p.def.tau)
         p.fF.lerp(f, k)
         p.fM.lerp(M, k)
-        const ratio = Math.max(p.fF.length() / p.fMax, p.fM.length() / p.mMax)
+        let ratio: number
+        const bend = p.def.bend
+        if (bend) {
+          // ala: flexión arriba/abajo con su resistencia, el resto (en el plano y torsión) mucho más rígido
+          const rq = b.rb.rotation()
+          const ax = _a.copy(bend.axis).applyQuaternion(_q.set(rq.x, rq.y, rq.z, rq.w))
+          const mb = p.fM.dot(ax)
+          const other = _b.copy(p.fM).addScaledVector(ax, -mb).length()
+          ratio = Math.max(p.fF.length() / p.fMax, mb >= 0 ? mb / p.mMax : -mb / (p.mMax * bend.down), other / (p.mMax * bend.chord))
+        } else ratio = Math.max(p.fF.length() / p.fMax, p.fM.length() / p.mMax)
         if (ratio > 1) out.push({ p, ratio })
       }
     }
@@ -1339,7 +1501,7 @@ export class Wreck {
     nb.rb.setAngvel(w, true)
     nb.v0.copy(vN)
     nb.w0.copy(w)
-    if (/^blade|^prop\d|^tail/.test(p.id)) nb.rb.enableCcd(true)
+    if (/^blade|^prop\d|^tail|^wing|^boom|^fin|^hstab/.test(p.id)) nb.rb.enableCcd(true)
     for (const j of this.joints) if (!j.broken && (sub.includes(j.a) || sub.includes(j.b))) this.reattach(j)
     const at = this.toWorld(nb, p.attach, new Vector3())
     this.breaks.push({ id: p.id, name: p.def.name, point: at, ratio })
@@ -1402,7 +1564,7 @@ export class Wreck {
   private seatLoad(dt: number): void {
     const pod = this.parts.get('pod')!
     const b = pod.body
-    const seat = this.toWorld(b, _a.set(0.85, -0.35, 0), new Vector3())
+    const seat = this.toWorld(b, this.spec.wing ? _a.copy(this.spec.wing.seat) : _a.set(0.85, -0.35, 0), new Vector3())
     const acc = this.inertial(b, seat, 1, new Vector3()) // a − g (fuerza específica)
     this.seatAcc.lerp(acc, Math.min(1, dt / 0.05))
     this.peakSeatG = Math.max(this.peakSeatG, this.seatAcc.length() / G)
@@ -1475,14 +1637,18 @@ export class Wreck {
 
   /** Vueltas del rotor (rad/s alrededor de su eje) y de la hélice. */
   rotorOmega(): number {
-    const rb = this.parts.get('rotorHub')!.body.rb
+    const hub = this.parts.get('rotorHub')
+    if (!hub) return 0
+    const rb = hub.body.rb
     const q = rb.rotation()
     const axis = _c.copy(this.rotorAxisLocal).applyQuaternion(_q.set(q.x, q.y, q.z, q.w))
     const w = rb.angvel()
     return Math.abs(axis.x * w.x + axis.y * w.y + axis.z * w.z)
   }
   propOmega(): number {
-    const rb = this.parts.get('propHub')!.body.rb
+    const hub = this.parts.get('propHub')
+    if (!hub) return 0
+    const rb = hub.body.rb
     const q = rb.rotation()
     const axis = _c.set(1, 0, 0).applyQuaternion(_q.set(q.x, q.y, q.z, q.w))
     const w = rb.angvel()
@@ -1491,7 +1657,9 @@ export class Wreck {
   wheelSpeed(): number {
     let s = 0
     for (const id of ['wheelL', 'wheelR', 'wheelN']) {
-      const rb = this.parts.get(id)!.body.rb
+      const w = this.parts.get(id)
+      if (!w) continue
+      const rb = w.body.rb
       s = Math.max(s, v3(rb.angvel()).length() * 0.19)
     }
     return s

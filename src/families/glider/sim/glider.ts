@@ -23,6 +23,8 @@ import type { Controls } from '../../../core/sim/controls.ts'
 import type { CrashInfo, Environment, FlightModel, FlightNotice } from '../../../core/sim/flight.ts'
 import { Hydro, waterCrashInfo } from '../../../core/sim/hydro.ts'
 import { Powerplant } from '../../../core/sim/powerplant.ts'
+import { structure } from '../../../core/sim/structure.ts'
+import type { WreckSpec } from '../../../core/sim/wreck/parts.ts'
 import { partLabel, t } from '../../../core/i18n.ts'
 import { ASK21, chordAt, semispan, wingArea, type FlapSpec, type GliderAirframe } from './airframes.ts'
 import type { Launch } from './launch.ts'
@@ -241,6 +243,8 @@ export class Glider implements FlightModel {
   private area = 17.95
   private aspect = 16.1
   private slope = 5.5
+  /** momento de la sustentación de cada semiala (izquierda, derecha) respecto al plano de simetría (N·m) */
+  private readonly rootBend = [0, 0]
   private tailSlope = 4.2
   private finSlope = 2.7
 
@@ -483,6 +487,65 @@ export class Glider implements FlightModel {
   }
 
   /** Cuerpo → mundo para un vector local. */
+  /**
+   * Despiece para la física de los restos (src/core/sim/wreck/parts.ts): las zonas del modelo y las masas
+   * de la ficha, el agua que lleva ahora cada ala y el perfil del ala en ejes del fuselaje (el calado y la
+   * torsión media dentro de su sustentación con ángulo nulo).
+   */
+  wreckSpec(): WreckSpec {
+    const af = this.af
+    const w = af.wing
+    const b2 = semispan(w)
+    const ch = { chord: 0, sweep: 0 }
+    const tailAspect = (af.tailplane.span * af.tailplane.span) / af.stabArea
+    return {
+      rotorR: 0,
+      blades: 0,
+      bladeMass: 0,
+      rotorInertia: 0,
+      rotorOmega0: 0,
+      propBlades: 0,
+      propR: 0,
+      propCp0: 0,
+      wing: {
+        zones: af.wingWreck!,
+        semispan: b2,
+        chord: (y) => {
+          chordAt(w, y, ch)
+          return ch.chord
+        },
+        le: (y) => {
+          chordAt(w, y, ch)
+          return w.rootLE.x - ch.sweep
+        },
+        wingMass: af.partMass.wing,
+        water: this.water / 2,
+        waterSpan: af.water?.span ?? [0, 0],
+        boomMass: af.partMass.boom,
+        finMass: af.partMass.fin,
+        stabMass: af.partMass.stab,
+        canopyMass: af.partMass.canopy,
+        mtow: af.mtow,
+        mnlp: af.mnlp,
+        gPos: af.gPos,
+        gNeg: af.gNeg,
+        wing: {
+          a: this.slope,
+          cl0: w.cl0 + this.slope * (w.incidence + w.twist / 2) * DEG,
+          clMax: this.tune.clMax,
+          clMin: w.clMin,
+          cd0: this.tune.cd0,
+          aspect: this.aspect,
+        },
+        // (el estabilizador recibe la estela del ala: con ella, cada grado de ángulo de ataque le llega menos)
+        stab: { area: af.stabArea, a: this.tailSlope * (1 - (af.tailplane.downwash * 2 * this.slope) / (Math.PI * this.aspect)), aspect: tailAspect },
+        fin: { area: af.finArea, a: liftSlope(af.finSpec.aspect), aspect: af.finSpec.aspect },
+        seat: af.seatFront.clone(),
+        wheel: af.mainWheel.clone(),
+      },
+    }
+  }
+
   toWorld(v: Vector3, out: Vector3): Vector3 {
     return out.copy(v).applyQuaternion(this.quat)
   }
@@ -707,6 +770,7 @@ export class Glider implements FlightModel {
     let drag = 0
     let qS = 0
     let stalled = 0
+    this.rootBend[0] = this.rootBend[1] = 0
     for (let side = -1; side <= 1; side += 2) {
       for (let i = 0; i < STRIPS; i++) {
         const yc = this.stripY[i]
@@ -759,6 +823,8 @@ export class Glider implements FlightModel {
         const fx = k * v * (-un * cl - ux * cd)
         const fn = k * v * (ux * cl - un * cd)
         _F.set(fx, fn * cG, fn * nz)
+        // (flexión de cada semiala en su raíz, para saber cuál cede primero en un tirón)
+        this.rootBend[side < 0 ? 0 : 1] += fn * yc
         _m.add(_t.crossVectors(_r, _F))
         // momento de cabeceo del perfil (con el flujo de frente y sin pérdida)
         if (ux > 0) _m.z += k * ux * ux * this.stripChord[i] * cm * (1 - st)
@@ -931,15 +997,24 @@ export class Glider implements FlightModel {
     if (launching && this.launch!.kind === 'aerotow' && kmh > af.vTow) wn.push(t('warn.towFast'))
     // rotura en vuelo: bataneo bien pasada la VNE, o más carga de la que aguanta el ala (límite × 1,5,
     // sostenida unas décimas: un pico de un paso de cálculo no rompe un larguero)
-    if (!this.onGround && kmh > vne * 1.18) {
-      this.crash = { cause: 'structure', title: t('crash.flutter.title'), detail: t('crash.flutter.detail', { kmh: Math.round(kmh), vne: Math.round(vne) }) }
+    // (sin «Roturas en vuelo» en el menú, solo los avisos)
+    if (structure.breakup && !this.onGround && kmh > vne * 1.18) {
+      // bataneo: en una cola en T el estabilizador (deriva que flexa y tuerce con todo el peso del
+      // estabilizador arriba) y el alerón, al final del ala; los restos se rompen después solos
+      const breaks = ['hstab']
+      if (Math.random() < 0.5 || kmh > vne * 1.3) breaks.push(Math.random() < 0.5 ? 'wingL1' : 'wingR1')
+      this.crash = { cause: 'structure', title: t('crash.flutter.title'), detail: t('crash.flutter.detail', { kmh: Math.round(kmh), vne: Math.round(vne) }), breaks }
       return
     }
     const g = this.gLoad
-    if (!this.onGround && (g > af.gPos * 1.5 || g < af.gNeg * 1.5)) {
+    if (structure.breakup && !this.onGround && (g > af.gPos * 1.5 || g < af.gNeg * 1.5)) {
       this.overG += dt
       if (this.overG > 0.15) {
-        this.crash = { cause: 'structure', title: t('crash.overload.title'), detail: t('crash.overload.detail', { g: g.toFixed(1), kmh: Math.round(kmh) }) }
+        // cede la raíz del ala que más carga lleva (en un tirón con alabeo, la que sube), hacia arriba
+        // con g positivas y hacia abajo con negativas; la otra, si llega, en los restos
+        const [l, r] = this.rootBend
+        const left = g > 0 ? l >= r : l <= r
+        this.crash = { cause: 'structure', title: t('crash.overload.title'), detail: t('crash.overload.detail', { g: g.toFixed(1), kmh: Math.round(kmh) }), breaks: [left ? 'wingL0' : 'wingR0'] }
       }
     } else this.overG = 0
     if (!this.onGround && (g > af.gPos || g < af.gNeg)) wn.push(t('warn.gLimit'))
@@ -958,6 +1033,7 @@ export class Glider implements FlightModel {
       this.crash = {
         cause: c.kind === 'nose' ? 'nose' : c.kind === 'tailwheel' ? 'tail' : 'gear',
         part: c.name,
+        breaks: c.kind === 'wheel' ? ['gear'] : undefined,
         title: t('crash.gear.title'),
         detail: t('crash.gear.detail', { fpm: (impact * 196.85).toFixed(0), ms: impact.toFixed(1) }),
       }

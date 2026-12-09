@@ -4,7 +4,7 @@
 
 import { Vector3 } from 'three'
 import { MODEL_CG as CG } from '../airframe.ts'
-import { bladeCuts, bladeSides, GENERIC_WRECK, PROP_HUB_R, TAIL_CUT_X, WRECK_GEOM as GEOM, type WreckSpec } from './parts.ts'
+import { bladeCuts, bladeSides, GENERIC_WRECK, PROP_HUB_R, TAIL_CUT_X, WRECK_GEOM as GEOM, type WingWreck, type WreckSpec } from './parts.ts'
 
 export interface WheelShape {
   /** centro del eje (coordenadas del modelo) */
@@ -116,6 +116,50 @@ export function fallbackShapes(rotorAxis: Vector3, bladeDir: Vector3, propPhase:
     axis: new Vector3(0, 0, 1).applyAxisAngle(Y, -noseSteer),
   }
   return { hulls, hub: hub.clone(), rotorAxis: n, bladeDir: b, prop: GEOM.prop.clone(), propAxis: X.clone(), wheels: { wheelL, wheelR, wheelN } }
+}
+
+/**
+ * Formas de respaldo de un aparato de ala fija (cajas y placas a partir de sus zonas y de la planta del
+ * ala): sin modelo cargado y para los bancos de pruebas.
+ */
+export function fallbackWingShapes(w: WingWreck): PartShapes {
+  const z = w.zones
+  const hulls = new Map<string, Float32Array[]>()
+  const s = z.podSlabs
+  // fuselaje: de la cola al morro, más grueso en la cabina
+  const pod: Float32Array[] = []
+  for (let i = 0; i + 1 < s.length; i++) {
+    const x0 = s[i]
+    const x1 = Math.min(s[i + 1], z.x1 + 2.6)
+    if (x1 <= x0) continue
+    const xm = (x0 + x1) / 2
+    const r = xm > z.x0 ? 0.33 : 0.25
+    pod.push(aabb(x0, x1, z.yMin - 0.55, z.yMin + 0.35, -r, r))
+  }
+  hulls.set('pod', pod)
+  // alas: placa con su cuerda, el borde de ataque en x1 y el diedro (unos 3°) desde la raíz
+  const le = z.x1 - 0.05
+  for (const side of [-1, 1]) {
+    for (const k of [0, 1]) {
+      const a = k === 0 ? z.rootZ : z.cutZ
+      const b = k === 0 ? z.cutZ : w.semispan
+      const o: number[] = []
+      for (const y of [a, b]) {
+        const c = w.chord(y)
+        const yy = z.yMin + 0.12 + (y - z.rootZ) * 0.05
+        for (const x of [le, le - c]) for (const t of [-0.06, 0.06]) o.push(x, yy + t * (c / 1.5), side * y)
+      }
+      hulls.set(`wing${side < 0 ? 'L' : 'R'}${k}`, [new Float32Array(o)])
+    }
+  }
+  hulls.set('boom', [aabb(z.fin.x - 0.4, z.tailCutX, z.yMin - 0.45, z.yMin + 0.05, -0.16, 0.16)])
+  hulls.set('fin', [aabb(z.fin.x - 0.9, z.fin.x + 0.1, z.fin.yMin, z.stab.yMin, -0.04, 0.04)])
+  const sb = Math.sqrt(w.stab.area * w.stab.aspect) / 2
+  hulls.set('hstab', [aabb(z.stab.x - 0.75, z.stab.x, z.stab.yMin, z.stab.yMin + 0.07, -sb, sb)])
+  hulls.set('canopy', [aabb(z.x1 + 0.1, z.x1 + 2.0, z.yMin + 0.1, z.yMin + 0.45, -0.3, 0.3)])
+  hulls.set('gear', [aabb(w.wheel.x - 0.2, w.wheel.x + 0.2, w.wheel.y, w.wheel.y + 0.3, -0.07, 0.07)])
+  const none: WheelShape = { center: new Vector3(), radius: 0.1, halfWidth: 0.05, axis: Z.clone() }
+  return { hulls, hub: GEOM.hub.clone(), rotorAxis: Y.clone(), bladeDir: X.clone(), prop: GEOM.prop.clone(), propAxis: X.clone(), wheels: { wheelL: none, wheelR: none, wheelN: none } }
 }
 
 /** Centroide de una nube de puntos (x,y,z alternados). */

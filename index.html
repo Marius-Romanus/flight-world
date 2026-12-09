@@ -399,6 +399,11 @@
               <span><b data-i18n="menu.floatsT">Con flotadores</b><small id="floatsNote"></small></span>
               <span class="m-sw"><input id="floats" type="checkbox" /><i></i></span>
             </label>
+            <!-- roturas en vuelo por exceso de g o de velocidad (src/core/sim/structure.ts): en todos los aparatos -->
+            <label class="m-row" id="breakupRow">
+              <span><b data-i18n="menu.breakupT">Roturas en vuelo</b><small data-i18n="menu.breakupD">Si te pasas de g o de velocidad, la estructura cede y el aparato se rompe en el aire</small></span>
+              <span class="m-sw"><input id="breakup" type="checkbox" /><i></i></span>
+            </label>
             <!-- (aquí pone fuelMenu.ts el combustible con el que se sale) -->
             <!-- opciones propias de la familia del aparato elegido (src/core/family.ts, `Family.menu`): el lanzamiento de un planeador -->
             <div id="familySlot" class="m-family" hidden></div>

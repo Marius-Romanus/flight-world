@@ -124,6 +124,17 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    name: 'pala rota por la raíz en vuelo a 340 rpm (exceso de carga)',
+    start: { height: 200, rotorOmega: 340 * RPM, vel: new Vector3(40, 0, 0), propOmega: 230, propTorque: 150, preBreak: ['bladeA0'] },
+    seconds: 3,
+    check: (w) => {
+      const e: string[] = []
+      if (w.sameBody('bladeA0', 'pod')) e.push('la pala sigue unida')
+      if (!w.brokenSummary().some((b) => /pala/.test(b))) e.push(`no consta la pala rota (roto: ${w.brokenSummary().join(', ') || 'nada'})`)
+      return e
+    },
+  },
+  {
     name: 'caída con el rotor sin vueltas (100 rpm) desde 40 m',
     start: { height: 40, rotorOmega: 100 * RPM, vel: new Vector3(5, -3, 0) },
     seconds: 6,

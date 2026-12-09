@@ -10,7 +10,7 @@
 import { Vector3 } from 'three'
 import type { EngineSpec } from './engines.ts'
 import type { FloatSpec, HullElement } from './hydro.ts'
-import type { WreckZones } from './wreck/parts.ts'
+import type { WingZones, WreckZones } from './wreck/parts.ts'
 
 /**
  * Convenio de todos los modelos 3D del simulador, sean de la familia que sean: el origen del GLB se
@@ -92,6 +92,8 @@ export interface AirframeBase {
   crashPoints: CrashPoint[]
   /** zonas del modelo 3D para el despiece de los accidentes (si no, las del genérico) */
   wreck?: WreckZones
+  /** ala fija: zonas del modelo 3D para trocearlo en alas, cola y fuselaje (sim/wreck/parts.ts) */
+  wingWreck?: WingZones
   /** plazas (2 si falta): un monoplaza no admite pasajero */
   seats?: number
   /**

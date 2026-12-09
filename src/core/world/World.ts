@@ -690,14 +690,17 @@ export class World {
     return (this.buildings?.collides(p) ?? false) || (this.landmarks?.collides(p) ?? false)
   }
 
-  /** ¿Choca el punto (mundo) con un edificio, un puente o la copa de un árbol? */
-  hitsObstacle(p: Vector3): 'building' | 'bridge' | 'pylon' | 'tree' | 'vehicle' | 'windsock' | null {
+  /**
+   * ¿Choca el punto (mundo) con un edificio, un puente o un árbol (copa o tronco)? `pad`: cuánto se
+   * engordan los troncos (m), para un punto que se mueve a saltos.
+   */
+  hitsObstacle(p: Vector3, pad = 0): 'building' | 'bridge' | 'pylon' | 'tree' | 'vehicle' | 'windsock' | null {
     if (this.traffic?.enabled && this.traffic.collides(p)) return 'vehicle'
     if (this.buildings?.collides(p) || this.landmarks?.collides(p)) return 'building'
     if (this.bridges?.collides(p)) return 'bridge'
     if (this.power?.collides(p)) return 'pylon'
     if (this.windsocks?.collides(p)) return 'windsock'
-    if (this.trees?.collides(p)) return 'tree'
+    if (this.trees?.collides(p, pad)) return 'tree'
     return null
   }
 
