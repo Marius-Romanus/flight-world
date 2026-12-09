@@ -72,6 +72,38 @@ addStrings('en', {
   'toast.sprayEmpty': 'Hopper empty: restart to reload it',
   'toast.sprayNone': 'This gyroplane has no spraying gear',
 })
+addStrings('pt', {
+  'spray.label': 'Pulverizar',
+  'spray.title': 'Pulverização: abrir ou fechar a passagem das barras (U)',
+  'toast.sprayOn': 'Pulverização aberta',
+  'toast.sprayOff': 'Pulverização fechada',
+  'toast.sprayEmpty': 'Tremonha vazia: sai outra vez para a carregar',
+  'toast.sprayNone': 'Este autogiro não leva equipamento de pulverização',
+})
+addStrings('it', {
+  'spray.label': 'Irrora',
+  'spray.title': 'Irrorazione: aprire o chiudere il passaggio alle barre (U)',
+  'toast.sprayOn': 'Irrorazione aperta',
+  'toast.sprayOff': 'Irrorazione chiusa',
+  'toast.sprayEmpty': 'Tramoggia vuota: riparti per ricaricarla',
+  'toast.sprayNone': 'Questo autogiro non ha attrezzatura per irrorare',
+})
+addStrings('fr', {
+  'spray.label': 'Épandre',
+  'spray.title': 'Épandage : ouvrir ou fermer l’alimentation des rampes (U)',
+  'toast.sprayOn': 'Épandage ouvert',
+  'toast.sprayOff': 'Épandage fermé',
+  'toast.sprayEmpty': 'Trémie vide : repars pour la remplir',
+  'toast.sprayNone': 'Cet autogire n’a pas d’équipement d’épandage',
+})
+addStrings('de', {
+  'spray.label': 'Sprühen',
+  'spray.title': 'Sprühanlage: Zufluss zu den Sprühbalken öffnen oder schließen (U)',
+  'toast.sprayOn': 'Sprühanlage offen',
+  'toast.sprayOff': 'Sprühanlage zu',
+  'toast.sprayEmpty': 'Behälter leer: neu starten, um ihn zu füllen',
+  'toast.sprayNone': 'Dieser Tragschrauber hat keine Sprühanlage',
+})
 
 /** gotas a la vez como mucho */
 const MAX = 7000
