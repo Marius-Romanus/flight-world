@@ -1,6 +1,6 @@
 [package]
 name = "autogiro"
-version = "2.1.0"
+version = "2.1.1"
 description = "Simulador de autogiro sobre el mundo real"
 authors = ["Mario · creativecode.es"]
 license = "PolyForm-Noncommercial-1.0.0"
